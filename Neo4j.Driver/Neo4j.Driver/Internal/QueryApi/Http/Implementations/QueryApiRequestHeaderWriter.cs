@@ -25,19 +25,22 @@ internal class QueryApiRequestHeaderWriter : IQueryApiRequestHeaderWriter
 {
     public void ApplyMediaType(HttpRequestMessage request, QueryApiMediaVersion version)
     {
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(ToMediaType(QueryApiMediaVersion.V1_1)));
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(ToMediaType(QueryApiMediaVersion.V1_0), 0.95));
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json", 0.9));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(ToMediaType(QueryApiMediaVersion.V1_2)));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(ToMediaType(QueryApiMediaVersion.V1_1), 0.95));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(ToMediaType(QueryApiMediaVersion.V1_0), 0.9));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json", 0.85));
 
         ApplyContentType(request, version);
     }
 
     public void ApplyQueryMediaType(HttpRequestMessage request, QueryApiMediaVersion version)
     {
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(ToStreamMediaType(QueryApiMediaVersion.V1_1)));
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(ToMediaType(QueryApiMediaVersion.V1_1), 0.95));
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(ToMediaType(QueryApiMediaVersion.V1_0), 0.9));
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json", 0.85));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(ToStreamMediaType(QueryApiMediaVersion.V1_2)));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(ToStreamMediaType(QueryApiMediaVersion.V1_1), 0.99));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(ToMediaType(QueryApiMediaVersion.V1_2), 0.95));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(ToMediaType(QueryApiMediaVersion.V1_1), 0.9));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(ToMediaType(QueryApiMediaVersion.V1_0), 0.85));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json", 0.8));
 
         ApplyContentType(request, version);
     }
@@ -58,6 +61,7 @@ internal class QueryApiRequestHeaderWriter : IQueryApiRequestHeaderWriter
         {
             QueryApiMediaVersion.V1_0 => "application/vnd.neo4j.query",
             QueryApiMediaVersion.V1_1 => "application/vnd.neo4j.query.v1.1",
+            QueryApiMediaVersion.V1_2 => "application/vnd.neo4j.query.v1.2",
             _ => throw new ArgumentOutOfRangeException(nameof(version), version, null)
         };
     }

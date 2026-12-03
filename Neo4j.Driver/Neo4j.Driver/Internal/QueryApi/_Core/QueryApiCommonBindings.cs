@@ -61,6 +61,7 @@ internal static class QueryApiCommonBindings
             .Bind<IQueryApiTypeCodec>(nameof(QueryApiSystemDateTimeOffsetCodec)).To<QueryApiSystemDateTimeOffsetCodec>()
             .Bind<IQueryApiTypeCodec>(nameof(QueryApiSystemTimeSpanCodec)).To<QueryApiSystemTimeSpanCodec>()
             .Bind<IQueryApiTypeCodec>(nameof(QueryApiTimeCodec)).To<QueryApiTimeCodec>()
+            .Bind<IQueryApiTypeCodec>(nameof(QueryApiUuidCodec)).To<QueryApiUuidCodec>()
             .Bind<IQueryApiTypeCodec>(nameof(QueryApiVectorCodec)).To<QueryApiVectorCodec>()
             .Bind<IQueryApiTypeCodec>(nameof(QueryApiZonedDateTimeCodec)).To<QueryApiZonedDateTimeCodec>();
     }

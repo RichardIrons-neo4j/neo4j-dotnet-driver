@@ -38,7 +38,8 @@ internal static class QueryApiCodecAssert
         "List", "Map",
         "Vector",
         "Date", "Time", "LocalTime", "ZonedDateTime", "OffsetDateTime", "LocalDateTime", "Duration",
-        "Point", "Node", "Relationship", "Path"
+        "Point", "Node", "Relationship", "Path",
+        "UUID"
     ];
 
     private static readonly (Type Key, object? Value)[] AllWriteSamples =
@@ -60,7 +61,8 @@ internal static class QueryApiCodecAssert
         (typeof(decimal), 1.5m),
         (typeof(char), 'a'),
         (typeof(Dictionary<string, string>), new Dictionary<string, string>()),
-        (typeof(Hashtable), new Hashtable())
+        (typeof(Hashtable), new Hashtable()),
+        (typeof(Guid), Guid.Parse("550e8400-e29b-41d4-a716-446655440000"))
     ];
 
     public static void CanRead(IQueryApiTypeCodec codec, params string[] owned)
