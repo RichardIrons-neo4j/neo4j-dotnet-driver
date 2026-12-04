@@ -49,7 +49,7 @@ public class QueryApiAutoCommitRunnerTests
         var response = new QueryApiQueryResult(new QueryApiResultBody(), new HttpResponseMessage().Headers, null);
 
         _autoMocker.GetMock<IQueryApiRequestBuilder>()
-            .Setup(x => x.PostAsync(
+            .Setup(x => x.PostQueryAsync(
                 It.IsAny<string>(),
                 It.IsAny<IQueryApiRequestBody>(),
                 It.IsAny<CancellationToken>()))
@@ -131,7 +131,7 @@ public class QueryApiAutoCommitRunnerTests
         object? capturedBody = null;
         var request = new QueryApiRequest(new HttpRequestMessage(), AuthTokens.None);
         _autoMocker.GetMock<IQueryApiRequestBuilder>()
-            .Setup(x => x.PostAsync(
+            .Setup(x => x.PostQueryAsync(
                 It.IsAny<string>(),
                 It.IsAny<IQueryApiRequestBody>(),
                 It.IsAny<CancellationToken>()))
@@ -156,7 +156,7 @@ public class QueryApiAutoCommitRunnerTests
         var request = new QueryApiRequest(new HttpRequestMessage(), AuthTokens.None);
 
         _autoMocker.GetMock<IQueryApiRequestBuilder>()
-            .Setup(x => x.PostAsync(
+            .Setup(x => x.PostQueryAsync(
                 It.IsAny<string>(),
                 It.IsAny<IQueryApiRequestBody>(),
                 It.IsAny<CancellationToken>()))
@@ -187,7 +187,7 @@ public class QueryApiAutoCommitRunnerTests
         object? capturedBody = null;
 
         _autoMocker.GetMock<IQueryApiRequestBuilder>()
-            .Setup(x => x.PostAsync(
+            .Setup(x => x.PostQueryAsync(
                 It.IsAny<string>(),
                 It.IsAny<IQueryApiRequestBody>(),
                 It.IsAny<CancellationToken>()))

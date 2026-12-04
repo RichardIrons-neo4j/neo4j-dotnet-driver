@@ -71,7 +71,7 @@ internal class QueryApiTransactionRunner : ITransactionRunner
         _logger.LogDebug("Running query in tx {txId}: {query}", txId, query.Text);
 
         using var request = await _requestBuilder
-            .PostAsync(_urlBuilder.TransactionPath(txId), new QueryApiRunRequest(query), cancellationToken)
+            .PostQueryAsync(_urlBuilder.TransactionPath(txId), new QueryApiRunRequest(query), cancellationToken)
             .ConfigureAwait(false);
         var response = await _client.ExecuteQueryAsync(request, cancellationToken).ConfigureAwait(false);
 

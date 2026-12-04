@@ -25,13 +25,31 @@ internal class QueryApiRequestHeaderWriter : IQueryApiRequestHeaderWriter
 {
     public void ApplyMediaType(HttpRequestMessage request, QueryApiMediaVersion version)
     {
-        var mediaType = ToMediaType(version);
-
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(ToMediaType(QueryApiMediaVersion.V1_1)));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(ToMediaType(QueryApiMediaVersion.V1_0), 0.95));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json", 0.9));
 
-        request.Content?.Headers.ContentType = new MediaTypeHeaderValue(mediaType);
+        ApplyContentType(request, version);
+    }
+
+    public void ApplyQueryMediaType(HttpRequestMessage request, QueryApiMediaVersion version)
+    {
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(ToStreamMediaType(QueryApiMediaVersion.V1_1)));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(ToMediaType(QueryApiMediaVersion.V1_1), 0.95));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(ToMediaType(QueryApiMediaVersion.V1_0), 0.9));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json", 0.85));
+
+        ApplyContentType(request, version);
+    }
+
+    private static void ApplyContentType(HttpRequestMessage request, QueryApiMediaVersion version)
+    {
+        request.Content?.Headers.ContentType = new MediaTypeHeaderValue(ToMediaType(version));
+    }
+
+    private static string ToStreamMediaType(QueryApiMediaVersion version)
+    {
+        return ToMediaType(version) + "+jsonl";
     }
 
     private static string ToMediaType(QueryApiMediaVersion version)

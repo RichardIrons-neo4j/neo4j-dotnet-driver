@@ -51,6 +51,9 @@ public class TransactionDeferredFailureTests
         _autoMocker.GetMock<IQueryApiRequestBuilder>()
             .Setup(x => x.PostAsync(It.IsAny<string>(), It.IsAny<IQueryApiRequestBody>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryApiRequest(new HttpRequestMessage(), AuthTokens.None));
+        _autoMocker.GetMock<IQueryApiRequestBuilder>()
+            .Setup(x => x.PostQueryAsync(It.IsAny<string>(), It.IsAny<IQueryApiRequestBody>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryApiRequest(new HttpRequestMessage(), AuthTokens.None));
 
         var body = new QueryApiResultBody { Data = new QueryApiDataBody { Fields = ["n"] } };
         _autoMocker.GetMock<IQueryApiClient>()

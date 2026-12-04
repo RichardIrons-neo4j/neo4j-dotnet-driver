@@ -71,6 +71,26 @@ public class QueryApiRequestBuilderTests
     }
 
     [Fact]
+    public async Task PostQueryAsync_AppliesTheQueryMediaType_AtTheSerializersVersion()
+    {
+        _autoMocker.GetMock<IQueryApiJsonSerializer>()
+            .Setup(x => x.Serialize(It.IsAny<IQueryApiRequestBody>()))
+            .Returns(new SerializedBody("{}", QueryApiMediaVersion.V1_1));
+
+        var headerWriter = _autoMocker.GetMock<IQueryApiRequestHeaderWriter>();
+
+        var subject = _autoMocker.CreateInstance<QueryApiRequestBuilder>();
+        await subject.PostQueryAsync("query/v2", new TestBody(), TestContext.Current.CancellationToken);
+
+        headerWriter.Verify(
+            x => x.ApplyQueryMediaType(It.IsAny<HttpRequestMessage>(), QueryApiMediaVersion.V1_1),
+            Times.Once);
+        headerWriter.Verify(
+            x => x.ApplyMediaType(It.IsAny<HttpRequestMessage>(), It.IsAny<QueryApiMediaVersion>()),
+            Times.Never);
+    }
+
+    [Fact]
     public async Task DeleteAsync_AppliesV1_0()
     {
         var headerWriter = _autoMocker.GetMock<IQueryApiRequestHeaderWriter>();

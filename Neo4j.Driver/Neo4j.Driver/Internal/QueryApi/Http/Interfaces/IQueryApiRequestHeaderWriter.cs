@@ -22,4 +22,6 @@ namespace Neo4j.Driver.Internal.QueryApi;
 internal interface IQueryApiRequestHeaderWriter
 {
     void ApplyMediaType(HttpRequestMessage request, QueryApiMediaVersion version);
+
+    void ApplyQueryMediaType(HttpRequestMessage request, QueryApiMediaVersion version);
 }

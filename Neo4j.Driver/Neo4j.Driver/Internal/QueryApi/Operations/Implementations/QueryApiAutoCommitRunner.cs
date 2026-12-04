@@ -59,7 +59,7 @@ internal class QueryApiAutoCommitRunner : IAutoCommitRunner
             _sessionContext.AccessMode,
             config,
             query);
-        using var request = await _requestBuilder.PostAsync("query/v2", requestBody, cancellationToken).ConfigureAwait(false);
+        using var request = await _requestBuilder.PostQueryAsync("query/v2", requestBody, cancellationToken).ConfigureAwait(false);
         var response = await _client.ExecuteQueryAsync(request, cancellationToken).ConfigureAwait(false);
 
         var callbacks = new QueryApiStreamCallbacks(UpdateBookmarksAsync, _ => { });
