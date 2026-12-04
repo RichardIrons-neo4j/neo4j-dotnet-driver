@@ -42,7 +42,7 @@ public class QueryApiStreamingResultCursorTests
     [Fact]
     public async Task KeysAsync_ReturnsTheHeadersKeys()
     {
-        var cursor = Cursor(new FakeEventStream(Summary()));
+        var cursor = Cursor(new FakeQueryApiEventStream(Summary()));
 
         var keys = await cursor.KeysAsync();
 
@@ -52,7 +52,7 @@ public class QueryApiStreamingResultCursorTests
     [Fact]
     public async Task FetchAsync_ReturnsEachRecordInTurn_ThenFalse()
     {
-        var cursor = Cursor(new FakeEventStream(Row("Alice"), Row("Bob"), Summary()));
+        var cursor = Cursor(new FakeQueryApiEventStream(Row("Alice"), Row("Bob"), Summary()));
 
         var names = new List<object>();
         while (await cursor.FetchAsync())
@@ -66,7 +66,7 @@ public class QueryApiStreamingResultCursorTests
     [Fact]
     public async Task FetchAsync_ReturnsARecord_WithoutWaitingForTheRestOfTheStream()
     {
-        var cursor = Cursor(new FakeEventStream(Row("Alice")) { HangsWhenExhausted = true });
+        var cursor = Cursor(new FakeQueryApiEventStream(Row("Alice")) { HangsWhenExhausted = true });
 
         var fetched = await cursor.FetchAsync().WaitAsync(TimeSpan.FromSeconds(5));
 
@@ -77,7 +77,7 @@ public class QueryApiStreamingResultCursorTests
     [Fact]
     public void Current_ThrowsBeforeFetch()
     {
-        var cursor = Cursor(new FakeEventStream(Row("Alice"), Summary()));
+        var cursor = Cursor(new FakeQueryApiEventStream(Row("Alice"), Summary()));
 
         var act = () => cursor.Current;
 
@@ -87,7 +87,7 @@ public class QueryApiStreamingResultCursorTests
     [Fact]
     public async Task OnSummary_IsNotCalled_BeforeTheSummaryIsRead()
     {
-        var cursor = Cursor(new FakeEventStream(Row("Alice"), Summary()));
+        var cursor = Cursor(new FakeQueryApiEventStream(Row("Alice"), Summary()));
 
         await cursor.FetchAsync();
 
@@ -98,7 +98,7 @@ public class QueryApiStreamingResultCursorTests
     public async Task OnSummary_IsCalledOnce_WithTheSummaryBody_WhenFetchReachesIt()
     {
         var body = new QueryApiResultBody { Bookmarks = ["bm"] };
-        var cursor = Cursor(new FakeEventStream(Row("Alice"), new QueryApiSummaryEvent(body)));
+        var cursor = Cursor(new FakeQueryApiEventStream(Row("Alice"), new QueryApiSummaryEvent(body)));
 
         await cursor.FetchAsync();
         await cursor.FetchAsync();
@@ -111,7 +111,7 @@ public class QueryApiStreamingResultCursorTests
     public async Task ConsumeAsync_ReturnsTheSummaryCreatedFromTheSummaryBody()
     {
         var body = new QueryApiResultBody { Bookmarks = ["bm"] };
-        var cursor = Cursor(new FakeEventStream(new QueryApiSummaryEvent(body)));
+        var cursor = Cursor(new FakeQueryApiEventStream(new QueryApiSummaryEvent(body)));
 
         var summary = await cursor.ConsumeAsync();
 
@@ -122,7 +122,7 @@ public class QueryApiStreamingResultCursorTests
     [Fact]
     public async Task ConsumeAsync_ReadsToTheEnd_WithoutDecodingRecords_AndClosesTheStream()
     {
-        var stream = new FakeEventStream(Row("Alice"), Row("Bob"), Summary());
+        var stream = new FakeQueryApiEventStream(Row("Alice"), Row("Bob"), Summary());
         var cursor = Cursor(stream);
 
         await cursor.ConsumeAsync();
@@ -135,7 +135,7 @@ public class QueryApiStreamingResultCursorTests
     [Fact]
     public async Task FetchAsync_ClosesTheStream_OnceTheSummaryIsRead()
     {
-        var stream = new FakeEventStream(Row("Alice"), Summary());
+        var stream = new FakeQueryApiEventStream(Row("Alice"), Summary());
         var cursor = Cursor(stream);
 
         await cursor.FetchAsync();
@@ -147,7 +147,7 @@ public class QueryApiStreamingResultCursorTests
     [Fact]
     public async Task FetchAsync_DeliversTheRecordsBeforeAnError_ThenThrowsIt()
     {
-        var cursor = Cursor(new FakeEventStream(Row("Alice"), Error("Neo.ClientError.Statement.ArithmeticError")));
+        var cursor = Cursor(new FakeQueryApiEventStream(Row("Alice"), Error("Neo.ClientError.Statement.ArithmeticError")));
 
         var first = await cursor.FetchAsync();
         var name = cursor.Current["name"];
@@ -164,7 +164,7 @@ public class QueryApiStreamingResultCursorTests
     [Fact]
     public async Task FetchAsync_ClosesTheStream_OnceAnErrorIsRead()
     {
-        var stream = new FakeEventStream(Error("Neo.ClientError.Statement.ArithmeticError"));
+        var stream = new FakeQueryApiEventStream(Error("Neo.ClientError.Statement.ArithmeticError"));
         var cursor = Cursor(stream);
 
         var act = () => cursor.FetchAsync();
@@ -176,7 +176,7 @@ public class QueryApiStreamingResultCursorTests
     [Fact]
     public async Task ConsumeAsync_ThrowsTheError_WhenFetchHasNotThrownIt()
     {
-        var cursor = Cursor(new FakeEventStream(Row("Alice"), Error("Neo.ClientError.Statement.ArithmeticError")));
+        var cursor = Cursor(new FakeQueryApiEventStream(Row("Alice"), Error("Neo.ClientError.Statement.ArithmeticError")));
 
         var act = () => cursor.ConsumeAsync();
 
@@ -186,7 +186,7 @@ public class QueryApiStreamingResultCursorTests
     [Fact]
     public async Task ConsumeAsync_ReturnsASummary_WhenFetchHasAlreadyThrownTheError()
     {
-        var cursor = Cursor(new FakeEventStream(Error("Neo.ClientError.Statement.ArithmeticError")));
+        var cursor = Cursor(new FakeQueryApiEventStream(Error("Neo.ClientError.Statement.ArithmeticError")));
         var fetch = () => cursor.FetchAsync();
         await fetch.Should().ThrowAsync<ClientException>();
 
@@ -199,7 +199,7 @@ public class QueryApiStreamingResultCursorTests
     [Fact]
     public async Task FetchAsync_ThrowsServiceUnavailable_WhenTheStreamEndsWithoutASummaryOrError()
     {
-        var cursor = Cursor(new FakeEventStream(Row("Alice")));
+        var cursor = Cursor(new FakeQueryApiEventStream(Row("Alice")));
 
         await cursor.FetchAsync();
         var act = () => cursor.FetchAsync();
@@ -210,7 +210,7 @@ public class QueryApiStreamingResultCursorTests
     [Fact]
     public async Task PeekAsync_ReturnsTheNextRecord_WithoutAdvancing()
     {
-        var cursor = Cursor(new FakeEventStream(Row("Alice"), Row("Bob"), Summary()));
+        var cursor = Cursor(new FakeQueryApiEventStream(Row("Alice"), Row("Bob"), Summary()));
 
         var peeked = await cursor.PeekAsync();
         var peekedAgain = await cursor.PeekAsync();
@@ -224,7 +224,7 @@ public class QueryApiStreamingResultCursorTests
     [Fact]
     public async Task PeekAsync_ReturnsNull_AtTheEnd()
     {
-        var cursor = Cursor(new FakeEventStream(Summary()));
+        var cursor = Cursor(new FakeQueryApiEventStream(Summary()));
 
         var peeked = await cursor.PeekAsync();
 
@@ -234,7 +234,7 @@ public class QueryApiStreamingResultCursorTests
     [Fact]
     public void IsOpen_IsTrue_BeforeTheStreamCompletes()
     {
-        var cursor = Cursor(new FakeEventStream(Row("Alice"), Summary()));
+        var cursor = Cursor(new FakeQueryApiEventStream(Row("Alice"), Summary()));
 
         cursor.IsOpen.Should().BeTrue();
     }
@@ -242,7 +242,7 @@ public class QueryApiStreamingResultCursorTests
     [Fact]
     public async Task IsOpen_IsFalse_OnceFetchHasReadTheSummary()
     {
-        var cursor = Cursor(new FakeEventStream(Row("Alice"), Summary()));
+        var cursor = Cursor(new FakeQueryApiEventStream(Row("Alice"), Summary()));
 
         await cursor.FetchAsync();
         await cursor.FetchAsync();
@@ -253,7 +253,7 @@ public class QueryApiStreamingResultCursorTests
     [Fact]
     public async Task IsOpen_IsFalse_AfterConsume()
     {
-        var cursor = Cursor(new FakeEventStream(Row("Alice"), Summary()));
+        var cursor = Cursor(new FakeQueryApiEventStream(Row("Alice"), Summary()));
 
         await cursor.ConsumeAsync();
 
@@ -263,7 +263,7 @@ public class QueryApiStreamingResultCursorTests
     [Fact]
     public async Task FetchAsync_ThrowsResultConsumed_AfterConsume()
     {
-        var cursor = Cursor(new FakeEventStream(Row("Alice"), Summary()));
+        var cursor = Cursor(new FakeQueryApiEventStream(Row("Alice"), Summary()));
         await cursor.ConsumeAsync();
 
         var act = () => cursor.FetchAsync();
@@ -274,7 +274,7 @@ public class QueryApiStreamingResultCursorTests
     [Fact]
     public async Task BufferAsync_ReadsTheRestOfTheStream_AndKeepsItsRecordsReadable()
     {
-        var stream = new FakeEventStream(Row("Alice"), Row("Bob"), Row("Carol"), Summary());
+        var stream = new FakeQueryApiEventStream(Row("Alice"), Row("Bob"), Row("Carol"), Summary());
         var cursor = Cursor(stream);
         await cursor.FetchAsync();
 
@@ -292,7 +292,7 @@ public class QueryApiStreamingResultCursorTests
     [Fact]
     public async Task BufferAsync_CallsOnSummary()
     {
-        var cursor = Cursor(new FakeEventStream(Row("Alice"), Summary()));
+        var cursor = Cursor(new FakeQueryApiEventStream(Row("Alice"), Summary()));
 
         await cursor.BufferAsync();
 
@@ -302,7 +302,7 @@ public class QueryApiStreamingResultCursorTests
     [Fact]
     public async Task BufferAsync_ReportsAnError_ButLeavesItForFetchToThrow()
     {
-        var cursor = Cursor(new FakeEventStream(Row("Alice"), Error("Neo.ClientError.Statement.ArithmeticError")));
+        var cursor = Cursor(new FakeQueryApiEventStream(Row("Alice"), Error("Neo.ClientError.Statement.ArithmeticError")));
 
         await cursor.BufferAsync();
         var errorsAfterBuffering = _errors.Count;
@@ -317,7 +317,7 @@ public class QueryApiStreamingResultCursorTests
     [Fact]
     public async Task AsyncEnumerable_YieldsEveryRecord()
     {
-        var cursor = Cursor(new FakeEventStream(Row("Alice"), Row("Bob"), Summary()));
+        var cursor = Cursor(new FakeQueryApiEventStream(Row("Alice"), Row("Bob"), Summary()));
 
         var names = new List<object>();
         await foreach (var record in cursor)
@@ -369,37 +369,5 @@ public class QueryApiStreamingResultCursorTests
     private static QueryApiErrorEvent Error(string code)
     {
         return new QueryApiErrorEvent([new QueryApiErrorBody(code, "it went wrong")]);
-    }
-
-    private class FakeEventStream : IQueryApiEventStream
-    {
-        private readonly Queue<QueryApiEvent> _events;
-
-        public FakeEventStream(params QueryApiEvent[] events)
-        {
-            _events = new Queue<QueryApiEvent>(events);
-        }
-
-        public bool HangsWhenExhausted { get; init; }
-
-        public bool Disposed { get; private set; }
-
-        public ValueTask<QueryApiEvent> ReadAsync(CancellationToken cancellationToken = default)
-        {
-            if (_events.TryDequeue(out var next))
-            {
-                return new ValueTask<QueryApiEvent>(next);
-            }
-
-            return HangsWhenExhausted
-                ? new ValueTask<QueryApiEvent>(new TaskCompletionSource<QueryApiEvent>().Task)
-                : new ValueTask<QueryApiEvent>(new QueryApiEndEvent());
-        }
-
-        public ValueTask DisposeAsync()
-        {
-            Disposed = true;
-            return default;
-        }
     }
 }

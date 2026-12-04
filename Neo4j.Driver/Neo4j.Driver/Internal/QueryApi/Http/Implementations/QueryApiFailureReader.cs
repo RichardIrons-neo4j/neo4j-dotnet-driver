@@ -37,8 +37,7 @@ internal class QueryApiFailureReader : IQueryApiFailureReader
     {
         if (errors is { Length: > 0 })
         {
-            var last = errors[^1];
-            return _exceptionFactory.GetException(new FailureMessage(last.Code, last.Message));
+            return ReadErrors(errors);
         }
 
         if (response.IsSuccessStatusCode)
@@ -67,6 +66,12 @@ internal class QueryApiFailureReader : IQueryApiFailureReader
     public ClientException UnexpectedResponse(HttpResponseMessage response, string responseText)
     {
         return new ClientException(DescribeResponse(response, responseText));
+    }
+
+    public Neo4jException ReadErrors(QueryApiErrorBody[] errors)
+    {
+        var last = errors[^1];
+        return _exceptionFactory.GetException(new FailureMessage(last.Code, last.Message));
     }
 
     private string DescribeResponse(HttpResponseMessage response, string responseText)
