@@ -307,6 +307,25 @@ public sealed class TransactionIT : DirectDriverTestBase
 
     [QueryApiMinServerVersion("5.26.0")]
     [RequireServerFact]
+    public async Task ShouldKeepALargeUnreadResultReadable_AfterAnotherRun()
+    {
+        const int size = 200_000;
+        await using var driver = DefaultInstallation.CreateDriver(ServerEndPoint, AuthToken);
+        await using var session = driver.AsyncSession();
+        var txc = await session.BeginTransactionAsync();
+
+        var cursor1 = await txc.RunAsync("UNWIND range(1, $size) AS x RETURN x", new { size });
+        var cursor2 = await txc.RunAsync("RETURN 1 AS y");
+        var second = await cursor2.SingleAsync();
+        var first = await cursor1.ToListAsync(r => r["x"].As<int>());
+
+        second["y"].As<int>().Should().Be(1);
+        first.Should().HaveCount(size);
+        await txc.RollbackAsync();
+    }
+
+    [QueryApiMinServerVersion("5.26.0")]
+    [RequireServerFact]
     public async Task ShouldBeAbleToRunNestedQueries()
     {
         await using var driver = DefaultInstallation.CreateDriver(ServerEndPoint, AuthToken, o => o.WithFetchSize(2));

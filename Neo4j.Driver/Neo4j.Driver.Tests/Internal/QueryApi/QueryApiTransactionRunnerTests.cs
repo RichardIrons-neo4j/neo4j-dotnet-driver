@@ -72,7 +72,7 @@ public class QueryApiTransactionRunnerTests
     {
         _autoMocker.GetMock<IQueryApiResultCursorBuilder>()
             .Setup(x => x.Build(It.IsAny<QueryApiResultBody>(), It.IsAny<IResponsePipelineError?>(), It.IsAny<Query>()))
-            .Returns(Mock.Of<IResultCursor>());
+            .Returns(Mock.Of<IBufferableResultCursor>());
         _autoMocker.Use<IQueryApiRunResponseReader>(_autoMocker.CreateInstance<QueryApiRunResponseReader>());
     }
 
@@ -148,7 +148,7 @@ public class QueryApiTransactionRunnerTests
         SetupRun("RETURN 2", Task.FromResult<QueryApiQueryResponse>(Response()), sent);
 
         var secondQuery = new Query("RETURN 2");
-        var expectedCursor = new Mock<IResultCursor>().Object;
+        var expectedCursor = new Mock<IBufferableResultCursor>().Object;
         _autoMocker.GetMock<IQueryApiRunResponseReader>()
             .Setup(x => x.ReadAsync(
                 It.IsAny<QueryApiQueryResponse>(),
@@ -174,7 +174,7 @@ public class QueryApiTransactionRunnerTests
     {
         var response = SetupChain();
         var query = new Query("RETURN 42 AS x");
-        var expectedCursor = Mock.Of<IResultCursor>();
+        var expectedCursor = Mock.Of<IBufferableResultCursor>();
         _autoMocker.GetMock<IQueryApiRunResponseReader>()
             .Setup(x => x.ReadAsync(response, query, It.IsAny<QueryApiStreamCallbacks>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(expectedCursor);
@@ -217,7 +217,7 @@ public class QueryApiTransactionRunnerTests
                 It.IsAny<CancellationToken>()))
             .Callback<QueryApiQueryResponse, Query, QueryApiStreamCallbacks, CancellationToken>(
                 (_, _, captured, _) => callbacks = captured)
-            .ReturnsAsync(Mock.Of<IResultCursor>());
+            .ReturnsAsync(Mock.Of<IBufferableResultCursor>());
         var failure = new ResponsePipelineError(new ClientException("Neo.ClientError.Statement.ArithmeticError", "/ by zero"));
         var subject = _autoMocker.CreateInstance<QueryApiTransactionRunner>();
 
@@ -225,5 +225,59 @@ public class QueryApiTransactionRunnerTests
         callbacks!.OnFailure(failure);
 
         _autoMocker.GetMock<ITransactionLifecycle>().Verify(x => x.FailDeferred(failure), Times.Once);
+    }
+
+    [Fact]
+    public async Task RunAsync_BuffersThePreviousResult_BeforeSendingTheNextRun()
+    {
+        var sent = new List<string>();
+        SetupRun("RETURN 1", Task.FromResult<QueryApiQueryResponse>(Response()), sent);
+        SetupRun("RETURN 2", Task.FromResult<QueryApiQueryResponse>(Response()), sent);
+        var firstQuery = new Query("RETURN 1");
+        var firstCursor = new Mock<IBufferableResultCursor>();
+        firstCursor.Setup(x => x.BufferAsync())
+            .Callback(() => sent.Add("buffered RETURN 1"))
+            .Returns(Task.CompletedTask);
+        _autoMocker.GetMock<IQueryApiRunResponseReader>()
+            .Setup(x => x.ReadAsync(
+                It.IsAny<QueryApiQueryResponse>(),
+                firstQuery,
+                It.IsAny<QueryApiStreamCallbacks>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(firstCursor.Object);
+        var subject = _autoMocker.CreateInstance<QueryApiTransactionRunner>();
+
+        await subject.RunAsync(firstQuery, TestContext.Current.CancellationToken);
+        await subject.RunAsync(new Query("RETURN 2"), TestContext.Current.CancellationToken);
+
+        sent.Should().Equal("RETURN 1", "buffered RETURN 1", "RETURN 2");
+    }
+
+    [Fact]
+    public async Task RunAsync_ThrowsTheErrorThatEndedThePreviousStream_WithoutSending()
+    {
+        _autoMocker.Use<ITransactionLifecycle>(new TransactionLifecycle());
+        UseTheRealReader();
+        QueryApiErrorBody[] errors = [new("Neo.ClientError.Statement.ArithmeticError", "/ by zero")];
+        var failure = new ClientException("Neo.ClientError.Statement.ArithmeticError", "/ by zero");
+        _autoMocker.GetMock<IQueryApiFailureReader>()
+            .Setup(x => x.ReadErrors(errors))
+            .Returns(failure);
+        var stream = new FakeQueryApiEventStream(
+            new QueryApiHeaderEvent(["n"]),
+            new QueryApiRecordEvent([]),
+            new QueryApiErrorEvent(errors));
+        var streamed = new QueryApiStreamedResult(stream, new HttpResponseMessage().Headers);
+        var sent = new List<string>();
+        SetupRun("UNWIND [1, 0] AS x RETURN 1/x AS n", Task.FromResult<QueryApiQueryResponse>(streamed), sent);
+        SetupRun("RETURN 2", Task.FromResult<QueryApiQueryResponse>(Response()), sent);
+        var subject = _autoMocker.CreateInstance<QueryApiTransactionRunner>();
+
+        await subject.RunAsync(new Query("UNWIND [1, 0] AS x RETURN 1/x AS n"), TestContext.Current.CancellationToken);
+        var exception = await Record.ExceptionAsync(
+            () => subject.RunAsync(new Query("RETURN 2"), TestContext.Current.CancellationToken));
+
+        exception.Should().BeSameAs(failure);
+        sent.Should().Equal("UNWIND [1, 0] AS x RETURN 1/x AS n");
     }
 }

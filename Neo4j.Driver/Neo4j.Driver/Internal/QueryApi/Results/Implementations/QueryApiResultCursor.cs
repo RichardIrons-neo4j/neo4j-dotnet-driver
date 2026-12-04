@@ -23,7 +23,7 @@ using Neo4j.Driver.Internal.Result;
 
 namespace Neo4j.Driver.Internal.QueryApi;
 
-internal class QueryApiResultCursor : IResultCursor, IAsyncEnumerator<IRecord>
+internal class QueryApiResultCursor : IBufferableResultCursor, IAsyncEnumerator<IRecord>
 {
     private readonly string[]? _keys;
     private readonly IResponsePipelineError? _pendingError;
@@ -113,6 +113,11 @@ internal class QueryApiResultCursor : IResultCursor, IAsyncEnumerator<IRecord>
         _isConsumed = true;
         _pendingError?.EnsureThrown();
         return Task.FromResult(_summary);
+    }
+
+    public Task BufferAsync()
+    {
+        return Task.CompletedTask;
     }
 
     public IAsyncEnumerator<IRecord> GetAsyncEnumerator(CancellationToken cancellationToken = default)

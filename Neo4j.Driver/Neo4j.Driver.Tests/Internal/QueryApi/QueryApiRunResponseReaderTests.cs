@@ -50,7 +50,7 @@ public class QueryApiRunResponseReaderTests
     public async Task ABufferedSuccess_IsReportedToOnSummary_AndBuildsTheBufferedCursor()
     {
         var body = new QueryApiResultBody { Bookmarks = ["bm"] };
-        var cursor = Mock.Of<IResultCursor>();
+        var cursor = Mock.Of<IBufferableResultCursor>();
         _autoMocker.GetMock<IQueryApiResultCursorBuilder>().Setup(x => x.Build(body, null, AnyQuery)).Returns(cursor);
         var subject = _autoMocker.CreateInstance<QueryApiRunResponseReader>();
 
@@ -70,7 +70,7 @@ public class QueryApiRunResponseReaderTests
         _autoMocker.GetMock<IQueryApiResultCursorBuilder>()
             .Setup(x => x.Build(body, It.IsAny<IResponsePipelineError?>(), AnyQuery))
             .Callback<QueryApiResultBody, IResponsePipelineError?, Query>((_, error, _) => builtWith = error)
-            .Returns(Mock.Of<IResultCursor>());
+            .Returns(Mock.Of<IBufferableResultCursor>());
         var subject = _autoMocker.CreateInstance<QueryApiRunResponseReader>();
 
         await subject.ReadAsync(new QueryApiQueryResult(body, _headers, failure), AnyQuery, Callbacks());
@@ -159,7 +159,7 @@ public class QueryApiRunResponseReaderTests
         QueryApiErrorBody[] errors = [new("Neo.ClientError.Statement.SyntaxError", "Invalid input")];
         var failure = new ClientException("Neo.ClientError.Statement.SyntaxError", "Invalid input");
         _autoMocker.GetMock<IQueryApiFailureReader>().Setup(x => x.ReadErrors(errors)).Returns(failure);
-        var cursor = Mock.Of<IResultCursor>();
+        var cursor = Mock.Of<IBufferableResultCursor>();
         IResponsePipelineError? builtWith = null;
         _autoMocker.GetMock<IQueryApiResultCursorBuilder>()
             .Setup(x => x.Build(It.Is<QueryApiResultBody>(b => b.Data == null), It.IsAny<IResponsePipelineError?>(), AnyQuery))

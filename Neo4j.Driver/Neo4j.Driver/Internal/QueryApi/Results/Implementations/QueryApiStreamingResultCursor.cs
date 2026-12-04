@@ -24,12 +24,13 @@ using Neo4j.Driver.Internal.Result;
 
 namespace Neo4j.Driver.Internal.QueryApi;
 
-internal class QueryApiStreamingResultCursor : IResultCursor, IAsyncEnumerator<IRecord>
+internal class QueryApiStreamingResultCursor : IBufferableResultCursor, IAsyncEnumerator<IRecord>
 {
     private readonly Queue<JsonElement[]> _bufferedRows = new();
     private readonly IQueryApiEventStream _events;
     private readonly QueryApiStreamHandlers _handlers;
     private readonly string[] _keys;
+    private readonly SemaphoreSlim _streamLock = new(1, 1);
 
     private bool _atEnd;
     private IRecord? _current;
@@ -105,10 +106,18 @@ internal class QueryApiStreamingResultCursor : IResultCursor, IAsyncEnumerator<I
     {
         _isConsumed = true;
         _peeked = null;
-        _bufferedRows.Clear();
-        while (!_streamDone)
+        await _streamLock.WaitAsync().ConfigureAwait(false);
+        try
         {
-            await ReadRowFromStreamAsync().ConfigureAwait(false);
+            _bufferedRows.Clear();
+            while (!_streamDone)
+            {
+                await ReadRowFromStreamAsync().ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            _streamLock.Release();
         }
 
         _error?.EnsureThrown();
@@ -117,13 +126,21 @@ internal class QueryApiStreamingResultCursor : IResultCursor, IAsyncEnumerator<I
 
     public async Task BufferAsync()
     {
-        while (!_streamDone)
+        await _streamLock.WaitAsync().ConfigureAwait(false);
+        try
         {
-            var row = await ReadRowFromStreamAsync().ConfigureAwait(false);
-            if (row is not null)
+            while (!_streamDone)
             {
-                _bufferedRows.Enqueue(row);
+                var row = await ReadRowFromStreamAsync().ConfigureAwait(false);
+                if (row is not null)
+                {
+                    _bufferedRows.Enqueue(row);
+                }
             }
+        }
+        finally
+        {
+            _streamLock.Release();
         }
     }
 
@@ -147,12 +164,20 @@ internal class QueryApiStreamingResultCursor : IResultCursor, IAsyncEnumerator<I
 
     private async ValueTask<JsonElement[]?> NextRowAsync()
     {
-        if (_bufferedRows.TryDequeue(out var row))
+        await _streamLock.WaitAsync().ConfigureAwait(false);
+        try
         {
-            return row;
-        }
+            if (_bufferedRows.TryDequeue(out var row))
+            {
+                return row;
+            }
 
-        return _streamDone ? null : await ReadRowFromStreamAsync().ConfigureAwait(false);
+            return _streamDone ? null : await ReadRowFromStreamAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            _streamLock.Release();
+        }
     }
 
     private async ValueTask<JsonElement[]?> ReadRowFromStreamAsync()

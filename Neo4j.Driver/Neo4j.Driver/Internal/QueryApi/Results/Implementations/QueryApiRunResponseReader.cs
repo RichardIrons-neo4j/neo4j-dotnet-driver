@@ -47,7 +47,7 @@ internal class QueryApiRunResponseReader : IQueryApiRunResponseReader
         _database = database;
     }
 
-    public async Task<IResultCursor> ReadAsync(
+    public async Task<IBufferableResultCursor> ReadAsync(
         QueryApiQueryResponse response,
         Query query,
         QueryApiStreamCallbacks callbacks,
@@ -66,7 +66,7 @@ internal class QueryApiRunResponseReader : IQueryApiRunResponseReader
         }
     }
 
-    private async Task<IResultCursor> ReadBufferedAsync(
+    private async Task<IBufferableResultCursor> ReadBufferedAsync(
         QueryApiQueryResult result,
         Query query,
         QueryApiStreamCallbacks callbacks)
@@ -82,7 +82,7 @@ internal class QueryApiRunResponseReader : IQueryApiRunResponseReader
         return _bufferedCursorBuilder.Build(result.Body, pendingError, query);
     }
 
-    private async Task<IResultCursor> ReadStreamedAsync(
+    private async Task<IBufferableResultCursor> ReadStreamedAsync(
         IQueryApiEventStream events,
         Query query,
         QueryApiStreamCallbacks callbacks,

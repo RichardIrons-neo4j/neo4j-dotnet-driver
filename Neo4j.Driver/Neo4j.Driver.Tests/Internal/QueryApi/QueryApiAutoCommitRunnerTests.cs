@@ -73,7 +73,7 @@ public class QueryApiAutoCommitRunnerTests
                 It.IsAny<CancellationToken>()))
             .Callback<QueryApiQueryResponse, Query, QueryApiStreamCallbacks, CancellationToken>(
                 (_, _, callbacks, _) => captured = callbacks)
-            .ReturnsAsync(Mock.Of<IResultCursor>());
+            .ReturnsAsync(Mock.Of<IBufferableResultCursor>());
         return () => captured;
     }
 
@@ -82,7 +82,7 @@ public class QueryApiAutoCommitRunnerTests
     {
         var response = SetupChain();
         var query = new Query("MATCH (n) RETURN n.name, n.age");
-        var expectedCursor = Mock.Of<IResultCursor>();
+        var expectedCursor = Mock.Of<IBufferableResultCursor>();
         _autoMocker.GetMock<IQueryApiRunResponseReader>()
             .Setup(x => x.ReadAsync(response, query, It.IsAny<QueryApiStreamCallbacks>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(expectedCursor);

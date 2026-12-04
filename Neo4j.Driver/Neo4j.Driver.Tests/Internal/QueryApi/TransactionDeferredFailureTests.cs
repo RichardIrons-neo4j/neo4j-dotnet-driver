@@ -62,7 +62,7 @@ public class TransactionDeferredFailureTests
 
         _autoMocker.GetMock<IQueryApiResultCursorBuilder>()
             .Setup(x => x.Build(It.IsAny<QueryApiResultBody>(), It.IsAny<IResponsePipelineError?>(), It.IsAny<Query>()))
-            .Returns(Mock.Of<IResultCursor>());
+            .Returns(Mock.Of<IBufferableResultCursor>());
         _autoMocker.Use<IQueryApiRunResponseReader>(_autoMocker.CreateInstance<QueryApiRunResponseReader>());
     }
 

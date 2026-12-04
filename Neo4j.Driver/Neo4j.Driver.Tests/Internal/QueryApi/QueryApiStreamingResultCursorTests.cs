@@ -290,6 +290,42 @@ public class QueryApiStreamingResultCursorTests
     }
 
     [Fact]
+    public async Task BufferAsync_WaitsForAFetchThatIsReadingTheStream()
+    {
+        var gate = new TaskCompletionSource();
+        var stream = new FakeQueryApiEventStream(Row("Alice"), Row("Bob"), Summary()) { ReadsWaitFor = gate.Task };
+        var cursor = Cursor(stream);
+
+        var fetch = cursor.FetchAsync();
+        var buffer = cursor.BufferAsync();
+        gate.SetResult();
+        await fetch;
+        var first = cursor.Current["name"];
+        await buffer;
+        await cursor.FetchAsync();
+        var second = cursor.Current["name"];
+
+        first.Should().Be("Alice");
+        second.Should().Be("Bob");
+    }
+
+    [Fact]
+    public async Task ConsumeAsync_WaitsForABufferThatIsReadingTheStream()
+    {
+        var gate = new TaskCompletionSource();
+        var stream = new FakeQueryApiEventStream(Row("Alice"), Row("Bob"), Summary()) { ReadsWaitFor = gate.Task };
+        var cursor = Cursor(stream);
+
+        var buffer = cursor.BufferAsync();
+        var consume = cursor.ConsumeAsync();
+        gate.SetResult();
+        await buffer;
+        var summary = await consume;
+
+        summary.Should().BeSameAs(_summary);
+    }
+
+    [Fact]
     public async Task BufferAsync_CallsOnSummary()
     {
         var cursor = Cursor(new FakeQueryApiEventStream(Row("Alice"), Summary()));

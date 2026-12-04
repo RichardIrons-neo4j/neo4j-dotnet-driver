@@ -30,6 +30,7 @@ internal class QueryApiTransactionRunner : ITransactionRunner
     private readonly IQueryApiRequestBuilder _requestBuilder;
     private readonly IQueryApiTransactionContextTracker _txContextTracker;
     private Task _previousRun = Task.CompletedTask;
+    private IBufferableResultCursor? _previousCursor;
 
     public QueryApiTransactionRunner(
         IQueryApiRequestBuilder requestBuilder,
@@ -56,8 +57,10 @@ internal class QueryApiTransactionRunner : ITransactionRunner
         try
         {
             await previousRun.ConfigureAwait(false);
+            await BufferPreviousResultAsync().ConfigureAwait(false);
             _lifecycle.EnsureCanRun();
-            return await SendAsync(query, cancellationToken).ConfigureAwait(false);
+            _previousCursor = await SendAsync(query, cancellationToken).ConfigureAwait(false);
+            return _previousCursor;
         }
         finally
         {
@@ -65,7 +68,15 @@ internal class QueryApiTransactionRunner : ITransactionRunner
         }
     }
 
-    private async Task<IResultCursor> SendAsync(Query query, CancellationToken cancellationToken)
+    private async Task BufferPreviousResultAsync()
+    {
+        if (_previousCursor is not null)
+        {
+            await _previousCursor.BufferAsync().ConfigureAwait(false);
+        }
+    }
+
+    private async Task<IBufferableResultCursor> SendAsync(Query query, CancellationToken cancellationToken)
     {
         var txId = _txContextTracker.GetContext().TxId;
         _logger.LogDebug("Running query in tx {txId}: {query}", txId, query.Text);

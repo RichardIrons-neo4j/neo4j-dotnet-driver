@@ -22,7 +22,7 @@ namespace Neo4j.Driver.Internal.QueryApi;
 
 internal interface IQueryApiRunResponseReader
 {
-    Task<IResultCursor> ReadAsync(
+    Task<IBufferableResultCursor> ReadAsync(
         QueryApiQueryResponse response,
         Query query,
         QueryApiStreamCallbacks callbacks,

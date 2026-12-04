@@ -15,6 +15,7 @@
 
 #nullable enable
 
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -25,6 +26,7 @@ namespace Neo4j.Driver.Tests.Internal.QueryApi;
 internal class FakeQueryApiEventStream : IQueryApiEventStream
 {
     private readonly Queue<QueryApiEvent> _events;
+    private bool _reading;
 
     public FakeQueryApiEventStream(params QueryApiEvent[] events)
     {
@@ -35,7 +37,27 @@ internal class FakeQueryApiEventStream : IQueryApiEventStream
 
     public bool Disposed { get; private set; }
 
+    public Task? ReadsWaitFor { get; set; }
+
     public ValueTask<QueryApiEvent> ReadAsync(CancellationToken cancellationToken = default)
+    {
+        if (_reading)
+        {
+            throw new InvalidOperationException("Concurrent reads on one event stream.");
+        }
+
+        return ReadsWaitFor is null ? NextEvent() : WaitThenReadAsync(ReadsWaitFor);
+    }
+
+    private async ValueTask<QueryApiEvent> WaitThenReadAsync(Task gate)
+    {
+        _reading = true;
+        await gate;
+        _reading = false;
+        return await NextEvent();
+    }
+
+    private ValueTask<QueryApiEvent> NextEvent()
     {
         if (_events.TryDequeue(out var next))
         {

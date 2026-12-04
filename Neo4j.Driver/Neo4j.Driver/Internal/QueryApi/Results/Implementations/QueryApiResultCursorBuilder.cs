@@ -39,7 +39,7 @@ internal class QueryApiResultCursorBuilder : IQueryApiResultCursorBuilder
         _database = database;
     }
 
-    public IResultCursor Build(QueryApiResultBody body, IResponsePipelineError? pendingError, Query query)
+    public IBufferableResultCursor Build(QueryApiResultBody body, IResponsePipelineError? pendingError, Query query)
     {
         var header = body.Data?.Fields;
         var fields = header ?? [];
