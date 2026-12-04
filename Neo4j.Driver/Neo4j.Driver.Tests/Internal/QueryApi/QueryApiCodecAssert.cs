@@ -22,6 +22,7 @@ using System.Text.Json.Nodes;
 using FluentAssertions;
 using FluentAssertions.Execution;
 using FluentAssertions.Primitives;
+using Moq;
 using Neo4j.Driver.Internal.QueryApi;
 
 namespace Neo4j.Driver.Tests.Internal.QueryApi;
@@ -78,6 +79,13 @@ internal static class QueryApiCodecAssert
                     expected,
                     $"CanRead(\"{name}\") should be {expected} for {codec.GetType().Name}");
         }
+    }
+
+    public static void WriteRejectsNull(IQueryApiTypeCodec codec)
+    {
+        var write = () => codec.Write(null, Mock.Of<IJsonValueEncoder>());
+
+        write.Should().Throw<ArgumentNullException>();
     }
 
     public static void CanWrite(IQueryApiTypeCodec codec, params Type[] owned)

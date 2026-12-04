@@ -40,7 +40,8 @@ internal class QueryApiSystemDateTimeOffsetCodec : IQueryApiTypeCodec
 
     public JsonNode? Write(object? value, IJsonValueEncoder recurse)
     {
-        var dateTimeOffset = (DateTimeOffset)value!;
+        ArgumentNullException.ThrowIfNull(value);
+        var dateTimeOffset = (DateTimeOffset)value;
 
         return recurse.Encode(new ZonedDateTime(dateTimeOffset));
     }

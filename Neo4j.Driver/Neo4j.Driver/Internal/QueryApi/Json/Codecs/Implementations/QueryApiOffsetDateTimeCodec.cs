@@ -14,6 +14,7 @@
 // limitations under the License.
 #nullable enable
 
+using System;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -51,7 +52,8 @@ internal class QueryApiOffsetDateTimeCodec : IQueryApiTypeCodec
 
     public JsonNode? Write(object? value, IJsonValueEncoder recurse)
     {
-        var text = _temporalFormat.FormatOffsetDateTime((ZonedDateTime)value!);
+        ArgumentNullException.ThrowIfNull(value);
+        var text = _temporalFormat.FormatOffsetDateTime((ZonedDateTime)value);
         return _valueFormat.CreateTypedEnvelope("OffsetDateTime", JsonValue.Create(text));
     }
 }

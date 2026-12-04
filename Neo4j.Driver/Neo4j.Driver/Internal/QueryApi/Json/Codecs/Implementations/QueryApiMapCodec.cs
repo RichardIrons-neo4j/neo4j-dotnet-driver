@@ -57,6 +57,7 @@ internal class QueryApiMapCodec : IQueryApiContainerCodec
 
     public JsonNode? Write(object? value, IJsonValueEncoder recurse)
     {
+        ArgumentNullException.ThrowIfNull(value);
         if (value is not (IDictionary or IDictionary<string, object?>))
         {
             throw new ArgumentException("Value must be a dictionary.", nameof(value));

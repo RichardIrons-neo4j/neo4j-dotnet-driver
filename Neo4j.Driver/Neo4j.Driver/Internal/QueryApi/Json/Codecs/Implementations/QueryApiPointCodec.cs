@@ -15,6 +15,7 @@
 
 #nullable enable
 
+using System;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -69,7 +70,8 @@ internal class QueryApiPointCodec : IQueryApiTypeCodec
 
     public JsonNode? Write(object? value, IJsonValueEncoder recurse)
     {
-        var point = (Point)value!;
+        ArgumentNullException.ThrowIfNull(value);
+        var point = (Point)value;
         var srId = point.SrId.ToString(CultureInfo.InvariantCulture);
         var x = _valueFormat.FormatFloat(point.X);
         var y = _valueFormat.FormatFloat(point.Y);

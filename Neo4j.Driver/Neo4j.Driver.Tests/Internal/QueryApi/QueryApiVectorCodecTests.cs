@@ -106,6 +106,9 @@ public class QueryApiVectorCodecTests
     }
 
     [Fact]
+    public void Write_Throws_WhenTheValueIsNull() => WriteRejectsNull(_subject);
+
+    [Fact]
     public void CanRead_CorrectTypes()
     {
         CanRead(_subject, "Vector");

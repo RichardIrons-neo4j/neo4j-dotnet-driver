@@ -14,6 +14,7 @@
 // limitations under the License.
 #nullable enable
 
+using System;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -51,7 +52,8 @@ internal class QueryApiDurationCodec : IQueryApiTypeCodec
 
     public JsonNode? Write(object? value, IJsonValueEncoder recurse)
     {
-        var text = _temporalFormat.FormatDuration((Duration)value!);
+        ArgumentNullException.ThrowIfNull(value);
+        var text = _temporalFormat.FormatDuration((Duration)value);
         return _valueFormat.CreateTypedEnvelope("Duration", JsonValue.Create(text));
     }
 }

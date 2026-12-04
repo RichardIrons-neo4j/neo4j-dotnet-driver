@@ -40,7 +40,8 @@ internal class QueryApiSystemDateTimeCodec : IQueryApiTypeCodec
 
     public JsonNode? Write(object? value, IJsonValueEncoder recurse)
     {
-        var dateTime = (DateTime)value!;
+        ArgumentNullException.ThrowIfNull(value);
+        var dateTime = (DateTime)value;
 
         object neo4jValue = dateTime.Kind == DateTimeKind.Utc
             ? new ZonedDateTime(dateTime, 0)
