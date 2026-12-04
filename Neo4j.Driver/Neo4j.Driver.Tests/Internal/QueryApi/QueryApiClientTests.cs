@@ -16,8 +16,10 @@
 #nullable enable
 
 using System;
+using System.Buffers;
 using System.Net;
 using System.Net.Http;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -330,6 +332,34 @@ public class QueryApiClientTests
         var act = () => subject.ExecuteQueryAsync(AnyRequest(), TestContext.Current.CancellationToken);
 
         (await act.Should().ThrowAsync<ServiceUnavailableException>()).Which.Should().BeSameAs(failure);
+    }
+
+    [Fact]
+    public async Task ExecuteQueryAsync_ReturnsTheFailureOnTheResult_ForAJsonlErrorEvent()
+    {
+        const string json = """{"$event":"Error","_body":[{"code":"Neo.ClientError.Statement.SyntaxError","message":"Invalid input"}]}""";
+        var response = new HttpResponseMessage(HttpStatusCode.BadRequest)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/vnd.neo4j.query.v1.1+jsonl")
+        };
+        _autoMocker.GetMock<IQueryApiHttpTransport>()
+            .Setup(x => x.SendAsync(It.IsAny<HttpRequestMessage>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(response);
+        QueryApiErrorBody[] errors = [new QueryApiErrorBody("Neo.ClientError.Statement.SyntaxError", "Invalid input")];
+        _autoMocker.GetMock<IQueryApiEventParser>()
+            .Setup(x => x.Parse(It.Is<ReadOnlySequence<byte>>(line => Encoding.UTF8.GetString(line.ToArray()) == json)))
+            .Returns(new QueryApiErrorEvent(errors));
+        var failure = new ClientException("Neo.ClientError.Statement.SyntaxError", "Invalid input");
+        _autoMocker.GetMock<IQueryApiFailureReader>()
+            .Setup(x => x.Read(response, json, errors))
+            .Returns(failure);
+
+        var subject = _autoMocker.CreateInstance<QueryApiClient>();
+        var result = await subject.ExecuteQueryAsync(AnyRequest(), TestContext.Current.CancellationToken);
+
+        result.Failure.Should().BeSameAs(failure);
+        result.Body.Data.Should().BeNull();
+        result.Body.Errors.Should().BeSameAs(errors);
     }
 
     [Fact]

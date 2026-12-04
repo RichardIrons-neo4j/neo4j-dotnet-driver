@@ -15,8 +15,12 @@
 
 #nullable enable
 
+using System;
+using System.Buffers;
 using System.Net;
+using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -25,6 +29,7 @@ namespace Neo4j.Driver.Internal.QueryApi;
 
 internal class QueryApiClient : IQueryApiClient
 {
+    private readonly IQueryApiEventParser _eventParser;
     private readonly IQueryApiFailureReader _failureReader;
     private readonly IQueryApiHttpTransport _httpTransport;
     private readonly IJsonDeserializer _jsonDeserializer;
@@ -36,19 +41,21 @@ internal class QueryApiClient : IQueryApiClient
         IQueryApiHttpTransport httpTransport,
         IJsonDeserializer jsonDeserializer,
         IQueryApiFailureReader failureReader,
+        IQueryApiEventParser eventParser,
         ISecurityExceptionNotifier securityExceptionNotifier)
     {
         _serverDiscovery = serverDiscovery;
         _httpTransport = httpTransport;
         _jsonDeserializer = jsonDeserializer;
         _failureReader = failureReader;
+        _eventParser = eventParser;
         _securityExceptionNotifier = securityExceptionNotifier;
     }
 
     public async Task<QueryApiResult<TBody>> ExecuteAsync<TBody>(
         QueryApiRequest request,
         CancellationToken cancellationToken = default)
-        where TBody : QueryApiResponse
+        where TBody : QueryApiResponse, new()
     {
         var received = await SendAndReadAsync<TBody>(request, cancellationToken).ConfigureAwait(false);
 
@@ -95,13 +102,15 @@ internal class QueryApiClient : IQueryApiClient
     private async Task<ReceivedResponse<TBody>> SendAndReadAsync<TBody>(
         QueryApiRequest request,
         CancellationToken cancellationToken)
-        where TBody : QueryApiResponse
+        where TBody : QueryApiResponse, new()
     {
         await _serverDiscovery.EnsureDiscoveredAsync(cancellationToken).ConfigureAwait(false);
         using var response = await _httpTransport.SendAsync(request.Message, cancellationToken).ConfigureAwait(false);
 
         var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-        var body = await TryDeserializeAsync<TBody>(json, cancellationToken).ConfigureAwait(false);
+        var body = IsJsonl(response)
+            ? ReadErrorEvent<TBody>(json)
+            : await TryDeserializeAsync<TBody>(json, cancellationToken).ConfigureAwait(false);
         var failure = _failureReader.Read(response, json, body?.Errors);
         if (failure is SecurityException security)
         {
@@ -109,6 +118,19 @@ internal class QueryApiClient : IQueryApiClient
         }
 
         return new ReceivedResponse<TBody>(body, response.Headers, json, failure, response.StatusCode);
+    }
+
+    private bool IsJsonl(HttpResponseMessage response)
+    {
+        var mediaType = response.Content.Headers.ContentType?.MediaType;
+        return mediaType?.EndsWith("+jsonl", StringComparison.OrdinalIgnoreCase) == true;
+    }
+
+    private TBody? ReadErrorEvent<TBody>(string json)
+        where TBody : QueryApiResponse, new()
+    {
+        var line = new ReadOnlySequence<byte>(Encoding.UTF8.GetBytes(json));
+        return _eventParser.Parse(line) is QueryApiErrorEvent error ? new TBody { Errors = error.Errors } : null;
     }
 
     private ProtocolException UnparseableResponse(string json)
