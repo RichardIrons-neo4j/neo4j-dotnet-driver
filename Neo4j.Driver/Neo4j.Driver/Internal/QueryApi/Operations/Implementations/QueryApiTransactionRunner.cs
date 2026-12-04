@@ -23,7 +23,7 @@ namespace Neo4j.Driver.Internal.QueryApi;
 internal class QueryApiTransactionRunner : ITransactionRunner
 {
     private readonly IQueryApiClient _client;
-    private readonly IQueryApiResultCursorBuilder _cursorBuilder;
+    private readonly IQueryApiRunResponseReader _responseReader;
     private readonly ITransactionLifecycle _lifecycle;
     private readonly ILogger _logger;
     private readonly IQueryApiUrlBuilder _urlBuilder;
@@ -34,7 +34,7 @@ internal class QueryApiTransactionRunner : ITransactionRunner
     public QueryApiTransactionRunner(
         IQueryApiRequestBuilder requestBuilder,
         IQueryApiClient client,
-        IQueryApiResultCursorBuilder cursorBuilder,
+        IQueryApiRunResponseReader responseReader,
         IQueryApiTransactionContextTracker txContextTracker,
         ITransactionLifecycle lifecycle,
         IQueryApiUrlBuilder urlBuilder,
@@ -42,7 +42,7 @@ internal class QueryApiTransactionRunner : ITransactionRunner
     {
         _requestBuilder = requestBuilder;
         _client = client;
-        _cursorBuilder = cursorBuilder;
+        _responseReader = responseReader;
         _txContextTracker = txContextTracker;
         _lifecycle = lifecycle;
         _urlBuilder = urlBuilder;
@@ -73,21 +73,9 @@ internal class QueryApiTransactionRunner : ITransactionRunner
         using var request = await _requestBuilder
             .PostAsync(_urlBuilder.TransactionPath(txId), new QueryApiRunRequest(query), cancellationToken)
             .ConfigureAwait(false);
-        var result = await _client.ExecuteQueryAsync(request, cancellationToken).ConfigureAwait(false);
+        var response = await _client.ExecuteQueryAsync(request, cancellationToken).ConfigureAwait(false);
 
-        IResponsePipelineError? pendingError = null;
-        if (result.Failure is not null)
-        {
-            pendingError = new ResponsePipelineError(result.Failure);
-            _lifecycle.FailDeferred(pendingError);
-        }
-
-        var body = result.Body;
-        _logger.LogDebug(
-            "Run complete: {fieldCount} field(s), {rowCount} row(s)",
-            body.Data?.Fields?.Length ?? 0,
-            body.Data?.Values?.Length ?? 0);
-
-        return _cursorBuilder.Build(body, pendingError, query);
+        var callbacks = new QueryApiStreamCallbacks(_ => Task.CompletedTask, _lifecycle.FailDeferred);
+        return await _responseReader.ReadAsync(response, query, callbacks, cancellationToken).ConfigureAwait(false);
     }
 }

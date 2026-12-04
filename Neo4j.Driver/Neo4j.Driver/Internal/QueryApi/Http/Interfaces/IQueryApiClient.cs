@@ -29,7 +29,7 @@ internal interface IQueryApiClient
 
     Task ExecuteAsync(QueryApiRequest request, CancellationToken cancellationToken = default);
 
-    Task<QueryApiQueryResult> ExecuteQueryAsync(
+    Task<QueryApiQueryResponse> ExecuteQueryAsync(
         QueryApiRequest request,
         CancellationToken cancellationToken = default);
 }

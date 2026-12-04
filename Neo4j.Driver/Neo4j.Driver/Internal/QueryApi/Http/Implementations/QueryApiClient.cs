@@ -77,11 +77,21 @@ internal class QueryApiClient : IQueryApiClient
         }
     }
 
-    public async Task<QueryApiQueryResult> ExecuteQueryAsync(
+    public async Task<QueryApiQueryResponse> ExecuteQueryAsync(
         QueryApiRequest request,
         CancellationToken cancellationToken = default)
     {
-        var received = await SendAndReadAsync<QueryApiResultBody>(request, cancellationToken).ConfigureAwait(false);
+        var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
+        if (response.IsSuccessStatusCode && IsJsonl(response))
+        {
+            return await StreamAsync(response, cancellationToken).ConfigureAwait(false);
+        }
+
+        ReceivedResponse<QueryApiResultBody> received;
+        using (response)
+        {
+            received = await ReadAsync<QueryApiResultBody>(request, response, cancellationToken).ConfigureAwait(false);
+        }
 
         if (received.Failure is not null && IsRequestFailure(received))
         {
@@ -99,14 +109,43 @@ internal class QueryApiClient : IQueryApiClient
         return received.Body is null || received.Status == HttpStatusCode.Unauthorized;
     }
 
+    private async Task<QueryApiStreamedResult> StreamAsync(
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var body = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            return new QueryApiStreamedResult(new QueryApiEventStream(body, _eventParser), response.Headers);
+        }
+        catch
+        {
+            response.Dispose();
+            throw;
+        }
+    }
+
     private async Task<ReceivedResponse<TBody>> SendAndReadAsync<TBody>(
         QueryApiRequest request,
         CancellationToken cancellationToken)
         where TBody : QueryApiResponse, new()
     {
-        await _serverDiscovery.EnsureDiscoveredAsync(cancellationToken).ConfigureAwait(false);
-        using var response = await _httpTransport.SendAsync(request.Message, cancellationToken).ConfigureAwait(false);
+        using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
+        return await ReadAsync<TBody>(request, response, cancellationToken).ConfigureAwait(false);
+    }
 
+    private async Task<HttpResponseMessage> SendAsync(QueryApiRequest request, CancellationToken cancellationToken)
+    {
+        await _serverDiscovery.EnsureDiscoveredAsync(cancellationToken).ConfigureAwait(false);
+        return await _httpTransport.SendAsync(request.Message, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<ReceivedResponse<TBody>> ReadAsync<TBody>(
+        QueryApiRequest request,
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
+        where TBody : QueryApiResponse, new()
+    {
         var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         var body = IsJsonl(response)
             ? ReadErrorEvent<TBody>(json)
