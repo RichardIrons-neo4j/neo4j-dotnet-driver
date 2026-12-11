@@ -90,6 +90,7 @@ internal class GetFeaturesHandler : MessageHandler<GetFeaturesRequest>
         "Feature:Bolt:Patch:UTC",
         "Feature:HTTP:QueryAPI:2.0",
         "Feature:HTTP:QueryAPI:JSONL",
+        "Feature:HTTP:QueryAPI:Type.UUID",
         "Feature:IdempotentRetries",
         "Feature:Impersonation",
         "Feature:TLS:1.2",
