@@ -16,6 +16,7 @@
 #nullable enable
 
 using System;
+using System.IO;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -49,7 +50,9 @@ internal class QueryApiHttpTransport : IQueryApiHttpTransport
         HttpResponseMessage response;
         try
         {
-            response = await _client.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            response = await _client
+                .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                .ConfigureAwait(false);
         }
         catch (HttpRequestException e) when (!cancellationToken.IsCancellationRequested && IsTlsFailure(e))
         {
@@ -59,15 +62,33 @@ internal class QueryApiHttpTransport : IQueryApiHttpTransport
         }
         catch (Exception e) when (!cancellationToken.IsCancellationRequested && IsConnectionFailure(e))
         {
-            throw new ServiceUnavailableException(
-                $"Connection with the server breaks due to {e.GetType().Name}: {e.Message}",
-                e);
+            throw ConnectionBroken(e);
         }
 
         _logger.LogDebug(
             "{method} {uri} returned {statusCode}", request.Method, request.RequestUri, (int)response.StatusCode);
 
+        await MapConnectionFailuresInBodyAsync(response, cancellationToken).ConfigureAwait(false);
         return response;
+    }
+
+    private async Task MapConnectionFailuresInBodyAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        var body = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        var content = new StreamContent(new ConnectionFailureMappingStream(body));
+        foreach (var header in response.Content.Headers)
+        {
+            content.Headers.TryAddWithoutValidation(header.Key, header.Value);
+        }
+
+        response.Content = content;
+    }
+
+    private static ServiceUnavailableException ConnectionBroken(Exception exception)
+    {
+        return new ServiceUnavailableException(
+            $"Connection with the server breaks due to {exception.GetType().Name}: {exception.Message}",
+            exception);
     }
 
     private static bool IsTlsFailure(HttpRequestException exception)
@@ -84,5 +105,90 @@ internal class QueryApiHttpTransport : IQueryApiHttpTransport
     {
         _disposed = true;
         return ValueTask.CompletedTask;
+    }
+
+    private class ConnectionFailureMappingStream : Stream
+    {
+        private readonly Stream _inner;
+
+        public ConnectionFailureMappingStream(Stream inner)
+        {
+            _inner = inner;
+        }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                return await _inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception e) when (!cancellationToken.IsCancellationRequested && IsConnectionFailure(e))
+            {
+                throw ConnectionBroken(e);
+            }
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            return ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            try
+            {
+                return _inner.Read(buffer, offset, count);
+            }
+            catch (Exception e) when (IsConnectionFailure(e))
+            {
+                throw ConnectionBroken(e);
+            }
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void SetLength(long value)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            throw new NotSupportedException();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _inner.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+
+        public override async ValueTask DisposeAsync()
+        {
+            await _inner.DisposeAsync().ConfigureAwait(false);
+            await base.DisposeAsync().ConfigureAwait(false);
+        }
     }
 }

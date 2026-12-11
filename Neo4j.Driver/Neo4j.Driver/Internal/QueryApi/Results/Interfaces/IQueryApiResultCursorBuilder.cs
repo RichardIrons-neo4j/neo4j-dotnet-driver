@@ -20,5 +20,5 @@ namespace Neo4j.Driver.Internal.QueryApi;
 
 internal interface IQueryApiResultCursorBuilder
 {
-    IResultCursor Build(QueryApiResultBody body, IResponsePipelineError? pendingError, Query query);
+    IBufferableResultCursor Build(QueryApiResultBody body, IResponsePipelineError? pendingError, Query query);
 }

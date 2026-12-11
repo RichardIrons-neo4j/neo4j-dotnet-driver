@@ -17,6 +17,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Security;
@@ -75,16 +76,50 @@ public class QueryApiHttpTransportTests
     }
 
     [Fact]
-    public async Task SendAsync_WhenTheResponseIsCutOff_ThrowsServiceUnavailable()
+    public async Task SendAsync_ReturnsOnceTheHeadersArrive_WithoutWaitingForTheBody()
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.Accepted) { Content = new StreamContent(new EndlessStream()) };
+        response.Content.Headers.TryAddWithoutValidation("Content-Type", "application/vnd.neo4j.query.v1.1+jsonl");
+        await using var transport = new QueryApiHttpTransport(_logger.Object, new HttpClient(new RespondingHandler(response)));
+        using var cancellation = TimeLimit();
+
+        using var received = await transport
+            .SendAsync(new HttpRequestMessage(HttpMethod.Post, PlainUri), cancellation.Token)
+            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        received.StatusCode.Should().Be(HttpStatusCode.Accepted);
+        received.Content.Headers.ContentType!.MediaType.Should().Be("application/vnd.neo4j.query.v1.1+jsonl");
+    }
+
+    [Fact]
+    public async Task ReadingTheBodyAsAString_WhenTheResponseIsCutOff_ThrowsServiceUnavailable()
     {
         await using var server = LoopbackHttpServer.HttpCuttingOffResponses();
         await using var transport = CreateTransport(server.Uri);
         using var cancellation = TimeLimit();
 
-        var act = () => transport.SendAsync(new HttpRequestMessage(HttpMethod.Get, server.Uri), cancellation.Token);
+        using var response = await transport.SendAsync(
+            new HttpRequestMessage(HttpMethod.Get, server.Uri),
+            cancellation.Token);
+        var act = () => response.Content.ReadAsStringAsync(cancellation.Token);
 
-        (await act.Should().ThrowAsync<ServiceUnavailableException>())
-            .Which.InnerException.Should().BeOfType<HttpRequestException>();
+        await act.Should().ThrowAsync<ServiceUnavailableException>();
+    }
+
+    [Fact]
+    public async Task ReadingTheBodyAsAStream_WhenTheResponseIsCutOff_ThrowsServiceUnavailable()
+    {
+        await using var server = LoopbackHttpServer.HttpCuttingOffResponses();
+        await using var transport = CreateTransport(server.Uri);
+        using var cancellation = TimeLimit();
+
+        using var response = await transport.SendAsync(
+            new HttpRequestMessage(HttpMethod.Get, server.Uri),
+            cancellation.Token);
+        await using var body = await response.Content.ReadAsStreamAsync(cancellation.Token);
+        var act = () => body.CopyToAsync(Stream.Null, cancellation.Token);
+
+        await act.Should().ThrowAsync<ServiceUnavailableException>();
     }
 
     [Fact]
@@ -235,6 +270,65 @@ public class QueryApiHttpTransportTests
         {
             beforeThrowing?.Invoke();
             return Task.FromException<HttpResponseMessage>(exception);
+        }
+    }
+
+    private class RespondingHandler(HttpResponseMessage response) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            return Task.FromResult(response);
+        }
+    }
+
+    private class EndlessStream : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return 0;
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            return ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void SetLength(long value)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            throw new NotSupportedException();
         }
     }
 

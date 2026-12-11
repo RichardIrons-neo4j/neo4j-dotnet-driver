@@ -16,8 +16,10 @@
 #nullable enable
 
 using System;
+using System.Buffers;
 using System.Net;
 using System.Net.Http;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -251,7 +253,7 @@ public class QueryApiClientTests
         SetupQueryResponse(response, "with header", body, failure);
 
         var subject = _autoMocker.CreateInstance<QueryApiClient>();
-        var result = await subject.ExecuteQueryAsync(AnyRequest(), TestContext.Current.CancellationToken);
+        var result = (QueryApiQueryResult)await subject.ExecuteQueryAsync(AnyRequest(), TestContext.Current.CancellationToken);
 
         result.Body.Should().BeSameAs(body);
         result.Failure.Should().BeSameAs(failure);
@@ -269,7 +271,7 @@ public class QueryApiClientTests
         SetupQueryResponse(response, "no header", body, failure);
 
         var subject = _autoMocker.CreateInstance<QueryApiClient>();
-        var result = await subject.ExecuteQueryAsync(AnyRequest(), TestContext.Current.CancellationToken);
+        var result = (QueryApiQueryResult)await subject.ExecuteQueryAsync(AnyRequest(), TestContext.Current.CancellationToken);
 
         result.Body.Should().BeSameAs(body);
         result.Failure.Should().BeSameAs(failure);
@@ -288,7 +290,7 @@ public class QueryApiClientTests
         SetupQueryResponse(response, "empty data", body, failure);
 
         var subject = _autoMocker.CreateInstance<QueryApiClient>();
-        var result = await subject.ExecuteQueryAsync(AnyRequest(), TestContext.Current.CancellationToken);
+        var result = (QueryApiQueryResult)await subject.ExecuteQueryAsync(AnyRequest(), TestContext.Current.CancellationToken);
 
         result.Body.Should().BeSameAs(body);
         result.Failure.Should().BeSameAs(failure);
@@ -333,6 +335,60 @@ public class QueryApiClientTests
     }
 
     [Fact]
+    public async Task ExecuteQueryAsync_ReturnsTheFailureOnTheResult_ForAJsonlErrorEvent()
+    {
+        const string json = """{"$event":"Error","_body":[{"code":"Neo.ClientError.Statement.SyntaxError","message":"Invalid input"}]}""";
+        var response = new HttpResponseMessage(HttpStatusCode.BadRequest)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/vnd.neo4j.query.v1.1+jsonl")
+        };
+        _autoMocker.GetMock<IQueryApiHttpTransport>()
+            .Setup(x => x.SendAsync(It.IsAny<HttpRequestMessage>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(response);
+        QueryApiErrorBody[] errors = [new QueryApiErrorBody("Neo.ClientError.Statement.SyntaxError", "Invalid input")];
+        _autoMocker.GetMock<IQueryApiEventParser>()
+            .Setup(x => x.Parse(It.Is<ReadOnlySequence<byte>>(line => Encoding.UTF8.GetString(line.ToArray()) == json)))
+            .Returns(new QueryApiErrorEvent(errors));
+        var failure = new ClientException("Neo.ClientError.Statement.SyntaxError", "Invalid input");
+        _autoMocker.GetMock<IQueryApiFailureReader>()
+            .Setup(x => x.Read(response, json, errors))
+            .Returns(failure);
+
+        var subject = _autoMocker.CreateInstance<QueryApiClient>();
+        var result = (QueryApiQueryResult)await subject.ExecuteQueryAsync(AnyRequest(), TestContext.Current.CancellationToken);
+
+        result.Failure.Should().BeSameAs(failure);
+        result.Body.Data.Should().BeNull();
+        result.Body.Errors.Should().BeSameAs(errors);
+    }
+
+    [Fact]
+    public async Task ExecuteQueryAsync_ReturnsAStreamOverTheBody_WhenASuccessIsJsonl()
+    {
+        const string line = """{"$event":"Header","_body":{"fields":["n"]}}""";
+        var response = new HttpResponseMessage(HttpStatusCode.Accepted)
+        {
+            Content = new StringContent(line + "\n", Encoding.UTF8, "application/vnd.neo4j.query.v1.1+jsonl")
+        };
+        response.Headers.TryAddWithoutValidation("neo4j-cluster-affinity", "shard-42");
+        _autoMocker.GetMock<IQueryApiHttpTransport>()
+            .Setup(x => x.SendAsync(It.IsAny<HttpRequestMessage>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(response);
+        var header = new QueryApiHeaderEvent(["n"]);
+        _autoMocker.GetMock<IQueryApiEventParser>()
+            .Setup(x => x.Parse(It.Is<ReadOnlySequence<byte>>(bytes => Encoding.UTF8.GetString(bytes.ToArray()) == line)))
+            .Returns(header);
+
+        var subject = _autoMocker.CreateInstance<QueryApiClient>();
+        var result = await subject.ExecuteQueryAsync(AnyRequest(), TestContext.Current.CancellationToken);
+
+        var streamed = result.Should().BeOfType<QueryApiStreamedResult>().Which;
+        var first = await streamed.Events.ReadAsync(TestContext.Current.CancellationToken);
+        first.Should().BeSameAs(header);
+        streamed.ResponseHeaders.GetValues("neo4j-cluster-affinity").Should().Equal("shard-42");
+    }
+
+    [Fact]
     public async Task ExecuteQueryAsync_ReturnsNoFailure_WhenTheResponseSucceeded()
     {
         var response = new HttpResponseMessage(HttpStatusCode.Accepted) { Content = new StringContent("ok") };
@@ -340,7 +396,7 @@ public class QueryApiClientTests
         SetupQueryResponse(response, "ok", body, null);
 
         var subject = _autoMocker.CreateInstance<QueryApiClient>();
-        var result = await subject.ExecuteQueryAsync(AnyRequest(), TestContext.Current.CancellationToken);
+        var result = (QueryApiQueryResult)await subject.ExecuteQueryAsync(AnyRequest(), TestContext.Current.CancellationToken);
 
         result.Body.Should().BeSameAs(body);
         result.Failure.Should().BeNull();
@@ -457,7 +513,7 @@ public class QueryApiClientTests
         var notified = CaptureNotification();
 
         var subject = _autoMocker.CreateInstance<QueryApiClient>();
-        var result = await subject.ExecuteQueryAsync(RequestUsing(token), TestContext.Current.CancellationToken);
+        var result = (QueryApiQueryResult)await subject.ExecuteQueryAsync(RequestUsing(token), TestContext.Current.CancellationToken);
 
         result.Failure.Should().BeSameAs(failure);
         notified.Token().Should().BeSameAs(token);

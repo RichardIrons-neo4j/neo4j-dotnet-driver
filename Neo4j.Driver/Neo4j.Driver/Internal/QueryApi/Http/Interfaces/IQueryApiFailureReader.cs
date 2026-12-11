@@ -24,4 +24,6 @@ internal interface IQueryApiFailureReader
     Neo4jException? Read(HttpResponseMessage response, string responseText, QueryApiErrorBody[]? errors);
 
     ClientException UnexpectedResponse(HttpResponseMessage response, string responseText);
+
+    Neo4jException ReadErrors(QueryApiErrorBody[] errors);
 }

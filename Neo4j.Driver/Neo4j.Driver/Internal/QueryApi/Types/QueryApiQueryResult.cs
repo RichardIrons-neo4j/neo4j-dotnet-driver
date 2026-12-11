@@ -22,4 +22,4 @@ namespace Neo4j.Driver.Internal.QueryApi;
 internal record QueryApiQueryResult(
     QueryApiResultBody Body,
     HttpResponseHeaders ResponseHeaders,
-    Neo4jException? Failure);
+    Neo4jException? Failure) : QueryApiQueryResponse(ResponseHeaders);

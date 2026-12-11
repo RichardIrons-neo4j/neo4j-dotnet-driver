@@ -37,7 +37,7 @@ public class QueryApiResultCursorTests
     /// Builds a cursor from plain CLR values. Each inner array is one row; its elements map positionally to
     /// <paramref name="keys"/>.
     /// </summary>
-    private static IResultCursor MakeCursor(string[] keys, object?[][] rows, IResultSummary? summary = null)
+    private static IBufferableResultCursor MakeCursor(string[] keys, object?[][] rows, IResultSummary? summary = null)
     {
         var lookup = keys
             .Select((k, i) => (k, i))
@@ -64,6 +64,17 @@ public class QueryApiResultCursorTests
         (await cursor.FetchAsync()).Should().BeTrue();
         (await cursor.FetchAsync()).Should().BeTrue();
         (await cursor.FetchAsync()).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task BufferAsync_LeavesEveryRecordToFetch()
+    {
+        var cursor = MakeCursor(["name"], [["Alice"], ["Bob"]]);
+
+        await cursor.BufferAsync();
+        var records = await cursor.ToListAsync();
+
+        records.Select(r => r["name"]).Should().Equal("Alice", "Bob");
     }
 
     [Fact]

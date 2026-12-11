@@ -14,6 +14,7 @@
 // limitations under the License.
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using FluentAssertions;
@@ -302,6 +303,51 @@ public sealed class TransactionIT : DirectDriverTestBase
 
         var error = await Record.ExceptionAsync(async () => await cursor.ToListAsync());
         error.Should().BeOfType<ResultConsumedException>();
+        await txc.RollbackAsync();
+    }
+
+    [QueryApiMinServerVersion("2025.12.0")]
+    [RequireServerFact]
+    public async Task ShouldDeliverTheRecordsBeforeAMidStreamError_ThenFailTheTransaction()
+    {
+        await using var driver = DefaultInstallation.CreateDriver(ServerEndPoint, AuthToken);
+        await using var session = driver.AsyncSession();
+        var txc = await session.BeginTransactionAsync();
+        var cursor = await txc.RunAsync("UNWIND range(1, 5) AS x RETURN 10 / (x - 3) AS n");
+        var values = new List<int>();
+
+        var error = await Record.ExceptionAsync(
+            async () =>
+            {
+                while (await cursor.FetchAsync())
+                {
+                    values.Add(cursor.Current["n"].As<int>());
+                }
+            });
+        var nextRunError = await Record.ExceptionAsync(() => txc.RunAsync("RETURN 1"));
+
+        values.Should().Equal(-5, -10);
+        error.Should().BeOfType<ClientException>()
+            .Which.Code.Should().Be("Neo.ClientError.Statement.ArithmeticError");
+        nextRunError.Should().BeOfType<TransactionTerminatedException>();
+    }
+
+    [QueryApiMinServerVersion("5.26.0")]
+    [RequireServerFact]
+    public async Task ShouldKeepALargeUnreadResultReadable_AfterAnotherRun()
+    {
+        const int size = 200_000;
+        await using var driver = DefaultInstallation.CreateDriver(ServerEndPoint, AuthToken);
+        await using var session = driver.AsyncSession();
+        var txc = await session.BeginTransactionAsync();
+
+        var cursor1 = await txc.RunAsync("UNWIND range(1, $size) AS x RETURN x", new { size });
+        var cursor2 = await txc.RunAsync("RETURN 1 AS y");
+        var second = await cursor2.SingleAsync();
+        var first = await cursor1.ToListAsync(r => r["x"].As<int>());
+
+        second["y"].As<int>().Should().Be(1);
+        first.Should().HaveCount(size);
         await txc.RollbackAsync();
     }
 

@@ -27,5 +27,10 @@ internal interface IQueryApiRequestBuilder
         IQueryApiRequestBody? body,
         CancellationToken cancellationToken = default);
 
+    Task<QueryApiRequest> PostQueryAsync(
+        string path,
+        IQueryApiRequestBody body,
+        CancellationToken cancellationToken = default);
+
     Task<QueryApiRequest> DeleteAsync(string path, CancellationToken cancellationToken = default);
 }

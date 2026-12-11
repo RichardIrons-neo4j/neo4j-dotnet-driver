@@ -89,6 +89,7 @@ internal class GetFeaturesHandler : MessageHandler<GetFeaturesRequest>
         "Feature:Bolt:HandshakeManifestV1",
         "Feature:Bolt:Patch:UTC",
         "Feature:HTTP:QueryAPI:2.0",
+        "Feature:HTTP:QueryAPI:JSONL",
         "Feature:IdempotentRetries",
         "Feature:Impersonation",
         "Feature:TLS:1.2",

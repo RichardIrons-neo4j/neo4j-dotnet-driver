@@ -43,6 +43,7 @@ internal partial class QueryApiSessionComposition : ISessionScope, ITransactionS
             .Bind<IQueryApiRequestBuilder>().To<QueryApiRequestBuilder>()
             .Bind<IQueryApiRequestHeaderWriter>().To<QueryApiRequestHeaderWriter>()
             .Bind<IQueryApiResultCursorBuilder>().To<QueryApiResultCursorBuilder>()
+            .Bind<IQueryApiRunResponseReader>().To<QueryApiRunResponseReader>()
             .Bind<IQueryApiResultSummaryFactory>().To<QueryApiResultSummaryFactory>()
 
             .Bind<IAutoCommitRunner>().To<QueryApiAutoCommitRunner>()

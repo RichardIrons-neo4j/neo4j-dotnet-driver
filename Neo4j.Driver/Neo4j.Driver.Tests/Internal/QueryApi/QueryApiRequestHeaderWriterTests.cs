@@ -48,6 +48,39 @@ public class QueryApiRequestHeaderWriterTests
     }
 
     [Theory]
+    [InlineData(nameof(QueryApiMediaVersion.V1_0))]
+    [InlineData(nameof(QueryApiMediaVersion.V1_1))]
+    public void ApplyQueryMediaType_AcceptsJsonlStreamsFirst_FallingBackToTheBufferedTypes(string versionName)
+    {
+        var version = Enum.Parse<QueryApiMediaVersion>(versionName);
+        var request = new HttpRequestMessage { Content = new StringContent("{}") };
+
+        _subject.ApplyQueryMediaType(request, version);
+
+        var accepted = request.Headers.Accept.Select(h => (h.MediaType, h.Quality)).ToList();
+        accepted.Should()
+            .Equal(
+                ("application/vnd.neo4j.query.v1.1+jsonl", null),
+                ("application/vnd.neo4j.query.v1.1", 0.95),
+                ("application/vnd.neo4j.query", 0.9),
+                ("application/json", 0.85));
+    }
+
+    [Theory]
+    [InlineData(nameof(QueryApiMediaVersion.V1_0), "application/vnd.neo4j.query")]
+    [InlineData(nameof(QueryApiMediaVersion.V1_1), "application/vnd.neo4j.query.v1.1")]
+    public void ApplyQueryMediaType_SendsContentTypeAtTheRequestedVersion(string versionName, string expected)
+    {
+        var version = Enum.Parse<QueryApiMediaVersion>(versionName);
+        var request = new HttpRequestMessage { Content = new StringContent("{}") };
+
+        _subject.ApplyQueryMediaType(request, version);
+
+        request.Content!.Headers.ContentType!.MediaType.Should().Be(expected);
+        request.Content.Headers.ContentType.CharSet.Should().BeNull();
+    }
+
+    [Theory]
     [InlineData(nameof(QueryApiMediaVersion.V1_0), "application/vnd.neo4j.query")]
     [InlineData(nameof(QueryApiMediaVersion.V1_1), "application/vnd.neo4j.query.v1.1")]
     public void ApplyMediaType_SendsContentTypeAtTheRequestedVersion(string versionName, string expected)

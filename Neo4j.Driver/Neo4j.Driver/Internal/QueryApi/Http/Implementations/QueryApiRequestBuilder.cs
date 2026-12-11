@@ -15,6 +15,7 @@
 
 #nullable enable
 
+using System;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -54,18 +55,27 @@ internal class QueryApiRequestBuilder : IQueryApiRequestBuilder
         IQueryApiRequestBody? body,
         CancellationToken cancellationToken = default)
     {
-        return BuildAsync(HttpMethod.Post, path, body, cancellationToken);
+        return BuildAsync(HttpMethod.Post, path, body, _headerWriter.ApplyMediaType, cancellationToken);
+    }
+
+    public Task<QueryApiRequest> PostQueryAsync(
+        string path,
+        IQueryApiRequestBody body,
+        CancellationToken cancellationToken = default)
+    {
+        return BuildAsync(HttpMethod.Post, path, body, _headerWriter.ApplyQueryMediaType, cancellationToken);
     }
 
     public Task<QueryApiRequest> DeleteAsync(string path, CancellationToken cancellationToken = default)
     {
-        return BuildAsync(HttpMethod.Delete, path, null, cancellationToken);
+        return BuildAsync(HttpMethod.Delete, path, null, _headerWriter.ApplyMediaType, cancellationToken);
     }
 
     private async Task<QueryApiRequest> BuildAsync(
         HttpMethod method,
         string path,
         IQueryApiRequestBody? body,
+        Action<HttpRequestMessage, QueryApiMediaVersion> applyMediaType,
         CancellationToken cancellationToken)
     {
         var request = new HttpRequestMessage(method, _urlBuilder.Build($"db/{_database.GetName()}/{path}"));
@@ -88,7 +98,7 @@ internal class QueryApiRequestBuilder : IQueryApiRequestBuilder
             }
         }
 
-        _headerWriter.ApplyMediaType(request, version);
+        applyMediaType(request, version);
         return new QueryApiRequest(request, authToken);
     }
 }

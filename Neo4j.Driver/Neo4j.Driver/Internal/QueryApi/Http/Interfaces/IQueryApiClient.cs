@@ -25,11 +25,11 @@ internal interface IQueryApiClient
     Task<QueryApiResult<TBody>> ExecuteAsync<TBody>(
         QueryApiRequest request,
         CancellationToken cancellationToken = default)
-        where TBody : QueryApiResponse;
+        where TBody : QueryApiResponse, new();
 
     Task ExecuteAsync(QueryApiRequest request, CancellationToken cancellationToken = default);
 
-    Task<QueryApiQueryResult> ExecuteQueryAsync(
+    Task<QueryApiQueryResponse> ExecuteQueryAsync(
         QueryApiRequest request,
         CancellationToken cancellationToken = default);
 }

@@ -43,13 +43,13 @@ public class QueryApiAutoCommitRunnerTests
         _autoMocker.Use<ISessionBookmarks>(_sessionBookmarks);
     }
 
-    private void SetupChain(QueryApiResultBody? body = null, Neo4jException? failure = null)
+    private QueryApiQueryResult SetupChain()
     {
-        body ??= new QueryApiResultBody();
         var request = new QueryApiRequest(new HttpRequestMessage(), AuthTokens.None);
+        var response = new QueryApiQueryResult(new QueryApiResultBody(), new HttpResponseMessage().Headers, null);
 
         _autoMocker.GetMock<IQueryApiRequestBuilder>()
-            .Setup(x => x.PostAsync(
+            .Setup(x => x.PostQueryAsync(
                 It.IsAny<string>(),
                 It.IsAny<IQueryApiRequestBody>(),
                 It.IsAny<CancellationToken>()))
@@ -57,29 +57,35 @@ public class QueryApiAutoCommitRunnerTests
 
         _autoMocker.GetMock<IQueryApiClient>()
             .Setup(x => x.ExecuteQueryAsync(request, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryApiQueryResult(body, new HttpResponseMessage().Headers, failure));
+            .ReturnsAsync(response);
+
+        return response;
+    }
+
+    private Func<QueryApiStreamCallbacks?> CaptureCallbacks()
+    {
+        QueryApiStreamCallbacks? captured = null;
+        _autoMocker.GetMock<IQueryApiRunResponseReader>()
+            .Setup(x => x.ReadAsync(
+                It.IsAny<QueryApiQueryResponse>(),
+                It.IsAny<Query>(),
+                It.IsAny<QueryApiStreamCallbacks>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<QueryApiQueryResponse, Query, QueryApiStreamCallbacks, CancellationToken>(
+                (_, _, callbacks, _) => captured = callbacks)
+            .ReturnsAsync(Mock.Of<IBufferableResultCursor>());
+        return () => captured;
     }
 
     [Fact]
-    public async Task RunAsync_ReturnsCursor_BuiltFromTheResponseBody()
+    public async Task RunAsync_ReturnsTheCursorTheReaderMakesFromTheResponse()
     {
-        var responseBody = new QueryApiResultBody
-        {
-            Data = new QueryApiDataBody
-            {
-                Fields = ["name", "age"],
-                Values = [[JsonDocument.Parse("\"Alice\"").RootElement, JsonDocument.Parse("30").RootElement]]
-            },
-            Bookmarks = ["neo4j:bookmark:v1:tx55"]
-        };
-
-        SetupChain(responseBody);
-
+        var response = SetupChain();
         var query = new Query("MATCH (n) RETURN n.name, n.age");
-        var expectedCursor = new Mock<IResultCursor>().Object;
-        _autoMocker.GetMock<IQueryApiResultCursorBuilder>()
-            .Setup(x => x.Build(responseBody, null, query))
-            .Returns(expectedCursor);
+        var expectedCursor = Mock.Of<IBufferableResultCursor>();
+        _autoMocker.GetMock<IQueryApiRunResponseReader>()
+            .Setup(x => x.ReadAsync(response, query, It.IsAny<QueryApiStreamCallbacks>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(expectedCursor);
 
         var subject = _autoMocker.CreateInstance<QueryApiAutoCommitRunner>();
         var cursor = await subject.RunAsync(query, TransactionConfig.Default, TestContext.Current.CancellationToken);
@@ -88,20 +94,34 @@ public class QueryApiAutoCommitRunnerTests
     }
 
     [Fact]
-    public async Task RunAsync_UpdatesSessionBookmarks_WithServerBookmarks()
+    public async Task RunAsync_UpdatesSessionBookmarks_WhenTheSummaryArrives_NotBefore()
     {
-        // Spec: auto-commit response bookmarks must be applied to the session's tracker for causal chaining
-        SetupChain(new QueryApiResultBody { Bookmarks = ["neo4j:bookmark:v1:tx55"] });
-        _autoMocker.GetMock<IQueryApiResultCursorBuilder>()
-            .Setup(x => x.Build(It.IsAny<QueryApiResultBody>(), It.IsAny<IResponsePipelineError?>(), It.IsAny<Query>()))
-            .Returns(new Mock<IResultCursor>().Object);
-
+        await _sessionBookmarks.UpdateBookmarksAsync(["neo4j:bookmark:v1:tx54"]);
+        SetupChain();
+        var callbacks = CaptureCallbacks();
         var subject = _autoMocker.CreateInstance<QueryApiAutoCommitRunner>();
-        await subject.RunAsync(new Query("RETURN 1"), TransactionConfig.Default, TestContext.Current.CancellationToken);
 
+        await subject.RunAsync(new Query("RETURN 1"), TransactionConfig.Default, TestContext.Current.CancellationToken);
+        var beforeSummary = _sessionBookmarks.GetCurrentBookmarks()!.Values.ToList();
+        await callbacks()!.OnSummaryAsync(new QueryApiResultBody { Bookmarks = ["neo4j:bookmark:v1:tx55"] });
+
+        beforeSummary.Should().Equal("neo4j:bookmark:v1:tx54");
         _sessionBookmarks.GetCurrentBookmarks()!.Values.Should().Equal("neo4j:bookmark:v1:tx55");
     }
 
+    [Fact]
+    public async Task RunAsync_KeepsTheSessionsBookmarks_WhenTheRunFails()
+    {
+        await _sessionBookmarks.UpdateBookmarksAsync(["neo4j:bookmark:v1:tx54"]);
+        SetupChain();
+        var callbacks = CaptureCallbacks();
+        var subject = _autoMocker.CreateInstance<QueryApiAutoCommitRunner>();
+
+        await subject.RunAsync(new Query("Invalid"), TransactionConfig.Default, TestContext.Current.CancellationToken);
+        callbacks()!.OnFailure(new ResponsePipelineError(new ClientException("Neo.ClientError.Statement.SyntaxError", "Invalid input")));
+
+        _sessionBookmarks.GetCurrentBookmarks()!.Values.Should().Equal("neo4j:bookmark:v1:tx54");
+    }
     [Fact]
     public async Task RunAsync_IncludesCurrentBookmarks_FromTracker_InRequest()
     {
@@ -111,7 +131,7 @@ public class QueryApiAutoCommitRunnerTests
         object? capturedBody = null;
         var request = new QueryApiRequest(new HttpRequestMessage(), AuthTokens.None);
         _autoMocker.GetMock<IQueryApiRequestBuilder>()
-            .Setup(x => x.PostAsync(
+            .Setup(x => x.PostQueryAsync(
                 It.IsAny<string>(),
                 It.IsAny<IQueryApiRequestBody>(),
                 It.IsAny<CancellationToken>()))
@@ -122,10 +142,6 @@ public class QueryApiAutoCommitRunnerTests
             .Setup(x => x.ExecuteQueryAsync(request, It.IsAny<CancellationToken>()))
             .ReturnsAsync(
                 new QueryApiQueryResult(new QueryApiResultBody(), new HttpResponseMessage().Headers, null));
-
-        _autoMocker.GetMock<IQueryApiResultCursorBuilder>()
-            .Setup(x => x.Build(It.IsAny<QueryApiResultBody>(), It.IsAny<IResponsePipelineError?>(), It.IsAny<Query>()))
-            .Returns(new Mock<IResultCursor>().Object);
 
         var subject = _autoMocker.CreateInstance<QueryApiAutoCommitRunner>();
         await subject.RunAsync(new Query("RETURN 1"), TransactionConfig.Default, TestContext.Current.CancellationToken);
@@ -140,7 +156,7 @@ public class QueryApiAutoCommitRunnerTests
         var request = new QueryApiRequest(new HttpRequestMessage(), AuthTokens.None);
 
         _autoMocker.GetMock<IQueryApiRequestBuilder>()
-            .Setup(x => x.PostAsync(
+            .Setup(x => x.PostQueryAsync(
                 It.IsAny<string>(),
                 It.IsAny<IQueryApiRequestBody>(),
                 It.IsAny<CancellationToken>()))
@@ -171,7 +187,7 @@ public class QueryApiAutoCommitRunnerTests
         object? capturedBody = null;
 
         _autoMocker.GetMock<IQueryApiRequestBuilder>()
-            .Setup(x => x.PostAsync(
+            .Setup(x => x.PostQueryAsync(
                 It.IsAny<string>(),
                 It.IsAny<IQueryApiRequestBody>(),
                 It.IsAny<CancellationToken>()))
@@ -183,56 +199,11 @@ public class QueryApiAutoCommitRunnerTests
             .ReturnsAsync(
                 new QueryApiQueryResult(new QueryApiResultBody(), new HttpResponseMessage().Headers, null));
 
-        _autoMocker.GetMock<IQueryApiResultCursorBuilder>()
-            .Setup(x => x.Build(It.IsAny<QueryApiResultBody>(), It.IsAny<IResponsePipelineError?>(), It.IsAny<Query>()))
-            .Returns(new Mock<IResultCursor>().Object);
-
         var subject = _autoMocker.CreateInstance<QueryApiAutoCommitRunner>();
         await subject.RunAsync(new Query("RETURN 1"), TransactionConfig.Default, TestContext.Current.CancellationToken);
 
         var body = capturedBody.Should().BeOfType<QueryApiAutoCommitRequest>().Subject;
         body.ImpersonatedUser.Should().Be("banana_bob");
         body.AccessMode.Should().Be("Read");
-    }
-
-    [Fact]
-    public async Task RunAsync_PassesADeferredFailure_ToTheCursor()
-    {
-        var failure = new ClientException("Neo.ClientError.Statement.ArithmeticError", "/ by zero");
-        SetupChain(new QueryApiResultBody { Data = new QueryApiDataBody { Fields = ["n"] } }, failure);
-
-        var expectedCursor = new Mock<IResultCursor>().Object;
-        _autoMocker.GetMock<IQueryApiResultCursorBuilder>()
-            .Setup(x => x.Build(
-                It.IsAny<QueryApiResultBody>(),
-                It.Is<IResponsePipelineError>(e => e.Exception == failure),
-                It.IsAny<Query>()))
-            .Returns(expectedCursor);
-
-        var subject = _autoMocker.CreateInstance<QueryApiAutoCommitRunner>();
-        var cursor = await subject.RunAsync(new Query("RETURN 1/0 AS n"), TransactionConfig.Default, TestContext.Current.CancellationToken);
-
-        cursor.Should().BeSameAs(expectedCursor);
-    }
-
-    [Fact]
-    public async Task RunAsync_KeepsTheSessionsBookmarks_WhenTheRunFailed()
-    {
-        await _sessionBookmarks.UpdateBookmarksAsync(["neo4j:bookmark:v1:tx54"]);
-        var failure = new ClientException("Neo.ClientError.Statement.SyntaxError", "Invalid input");
-        SetupChain(
-            new QueryApiResultBody
-            {
-                Errors = [new QueryApiErrorBody("Neo.ClientError.Statement.SyntaxError", "Invalid input")]
-            },
-            failure);
-        _autoMocker.GetMock<IQueryApiResultCursorBuilder>()
-            .Setup(x => x.Build(It.IsAny<QueryApiResultBody>(), It.IsAny<IResponsePipelineError?>(), It.IsAny<Query>()))
-            .Returns(new Mock<IResultCursor>().Object);
-        var subject = _autoMocker.CreateInstance<QueryApiAutoCommitRunner>();
-
-        await subject.RunAsync(new Query("Invalid"), TransactionConfig.Default, TestContext.Current.CancellationToken);
-
-        _sessionBookmarks.GetCurrentBookmarks()!.Values.Should().Equal("neo4j:bookmark:v1:tx54");
     }
 }

@@ -170,6 +170,22 @@ public class QueryApiFailureReaderTests
     }
 
     [Fact]
+    public void ReadErrors_ReturnsTheLastErrorsException()
+    {
+        var subject = _autoMocker.CreateInstance<QueryApiFailureReader>();
+
+        var failure = subject.ReadErrors(
+        [
+            new QueryApiErrorBody("Neo.ClientError.Oh.Err1", "Error message 1"),
+            new QueryApiErrorBody("Neo.ClientError.Statement.ArithmeticError", "/ by zero")
+        ]);
+
+        failure.Should().BeOfType<ClientException>();
+        failure.Code.Should().Be("Neo.ClientError.Statement.ArithmeticError");
+        failure.Message.Should().Be("/ by zero");
+    }
+
+    [Fact]
     public void UnexpectedResponse_ReturnsANonRetriableClientException_WithTheStatusAndBody()
     {
         var subject = _autoMocker.CreateInstance<QueryApiFailureReader>();

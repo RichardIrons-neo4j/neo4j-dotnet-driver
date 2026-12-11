@@ -24,7 +24,7 @@ internal class QueryApiAutoCommitRunner : IAutoCommitRunner
 {
     private readonly ISessionBookmarks _sessionBookmarks;
     private readonly IQueryApiClient _client;
-    private readonly IQueryApiResultCursorBuilder _cursorBuilder;
+    private readonly IQueryApiRunResponseReader _responseReader;
     private readonly ILogger _logger;
     private readonly IQueryApiRequestBuilder _requestBuilder;
     private readonly ISessionContext _sessionContext;
@@ -32,14 +32,14 @@ internal class QueryApiAutoCommitRunner : IAutoCommitRunner
     public QueryApiAutoCommitRunner(
         IQueryApiRequestBuilder requestBuilder,
         IQueryApiClient client,
-        IQueryApiResultCursorBuilder cursorBuilder,
+        IQueryApiRunResponseReader responseReader,
         ISessionContext sessionContext,
         ISessionBookmarks sessionBookmarks,
         ILogger logger)
     {
         _requestBuilder = requestBuilder;
         _client = client;
-        _cursorBuilder = cursorBuilder;
+        _responseReader = responseReader;
         _sessionContext = sessionContext;
         _sessionBookmarks = sessionBookmarks;
         _logger = logger;
@@ -59,21 +59,16 @@ internal class QueryApiAutoCommitRunner : IAutoCommitRunner
             _sessionContext.AccessMode,
             config,
             query);
-        using var request = await _requestBuilder.PostAsync("query/v2", requestBody, cancellationToken).ConfigureAwait(false);
-        var result = await _client.ExecuteQueryAsync(request, cancellationToken).ConfigureAwait(false);
+        using var request = await _requestBuilder.PostQueryAsync("query/v2", requestBody, cancellationToken).ConfigureAwait(false);
+        var response = await _client.ExecuteQueryAsync(request, cancellationToken).ConfigureAwait(false);
 
-        var body = result.Body;
-        if (result.Failure is null)
-        {
-            await _sessionBookmarks.UpdateBookmarksAsync(body.Bookmarks ?? [], cancellationToken).ConfigureAwait(false);
-        }
+        var callbacks = new QueryApiStreamCallbacks(UpdateBookmarksAsync, _ => { });
+        return await _responseReader.ReadAsync(response, query, callbacks, cancellationToken).ConfigureAwait(false);
+    }
 
-        _logger.LogDebug(
-            "Auto-commit complete: {fieldCount} field(s), {rowCount} row(s)",
-            body.Data?.Fields?.Length ?? 0,
-            body.Data?.Values?.Length ?? 0);
-
-        var pendingError = result.Failure is null ? null : new ResponsePipelineError(result.Failure);
-        return _cursorBuilder.Build(body, pendingError, query);
+    private Task UpdateBookmarksAsync(QueryApiResultBody summary)
+    {
+        _logger.LogDebug("Auto-commit complete");
+        return _sessionBookmarks.UpdateBookmarksAsync(summary.Bookmarks ?? []);
     }
 }

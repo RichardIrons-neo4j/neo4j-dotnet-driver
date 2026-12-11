@@ -40,6 +40,7 @@ internal static class QueryApiCommonBindings
             .Bind<IQueryApiTemporalFormat>().To<QueryApiTemporalFormat>()
             .Bind<IQueryApiValueFormat>().To<QueryApiValueFormat>()
             .Bind<IQueryApiLegacyIdReader>().To<QueryApiLegacyIdReader>()
+            .Bind<IQueryApiEventParser>().To<QueryApiEventParser>()
             .Bind<IRequiredMediaVersionCalculator>().To<RequiredMediaVersionCalculator>()
 
             .Bind<JsonConverter<QueryApiParameterDictionary>>().To<QueryApiParameterDictionaryConverter>()
