@@ -49,6 +49,9 @@ public class QueryApiSystemDateTimeOffsetCodecTests
     }
 
     [Fact]
+    public void Write_Throws_WhenTheValueIsNull() => WriteRejectsNull(_subject);
+
+    [Fact]
     public void CanRead_NoTypeNames() => CanRead(_subject);
 
     [Fact]

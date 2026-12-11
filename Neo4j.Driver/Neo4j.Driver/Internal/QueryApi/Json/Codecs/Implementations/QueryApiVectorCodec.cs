@@ -82,7 +82,8 @@ internal class QueryApiVectorCodec : IQueryApiTypeCodec
 
     public JsonNode? Write(object? value, IJsonValueEncoder recurse)
     {
-        var vector = (IVector)value!;
+        ArgumentNullException.ThrowIfNull(value);
+        var vector = (IVector)value;
         if (!ByElementType.TryGetValue(vector.ElementType, out var type))
         {
             throw new ProtocolException($"Unsupported vector element type: '{vector.ElementType}'.");

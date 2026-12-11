@@ -40,7 +40,8 @@ internal class QueryApiSystemTimeSpanCodec : IQueryApiTypeCodec
 
     public JsonNode? Write(object? value, IJsonValueEncoder recurse)
     {
-        var time = (TimeSpan)value!;
+        ArgumentNullException.ThrowIfNull(value);
+        var time = (TimeSpan)value;
 
         if (time.Ticks < 0 || time.Ticks >= TimeSpan.TicksPerDay)
         {

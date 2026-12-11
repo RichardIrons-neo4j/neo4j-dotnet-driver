@@ -70,6 +70,9 @@ public class QueryApiZonedDateTimeCodecTests
     }
 
     [Fact]
+    public void Write_Throws_WhenTheValueIsNull() => WriteRejectsNull(Subject());
+
+    [Fact]
     public void CanRead_CorrectTypes()
     {
         CanRead(Subject(), "ZonedDateTime");

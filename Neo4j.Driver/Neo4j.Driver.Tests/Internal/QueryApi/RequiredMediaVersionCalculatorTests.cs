@@ -126,6 +126,38 @@ public class RequiredMediaVersionCalculatorTests
         calculator.Calculate([new List<object?> { vector }]).Should().Be(QueryApiMediaVersion.V1_1);
     }
 
+    [Fact]
+    public void UuidValue_ReturnsV1_2()
+    {
+        var calculator = new RequiredMediaVersionCalculator(
+            new QueryApiWriteCodecSelector([new QueryApiUuidCodec(new QueryApiValueFormat())]));
+
+        var result = calculator.Calculate([Guid.NewGuid()]);
+
+        result.Should().Be(QueryApiMediaVersion.V1_2);
+    }
+
+    [Fact]
+    public void UuidNestedInMapAlongsideAVector_ReturnsV1_2()
+    {
+        var calculator = new RequiredMediaVersionCalculator(
+            new QueryApiWriteCodecSelector(
+            [
+                new QueryApiMapCodec(new QueryApiValueFormat()),
+                new QueryApiVectorCodec(new QueryApiValueFormat()),
+                new QueryApiUuidCodec(new QueryApiValueFormat())
+            ]));
+        var map = new Dictionary<string, object?>
+        {
+            ["vector"] = Vector.Create(new sbyte[] { 1 }),
+            ["id"] = Guid.NewGuid()
+        };
+
+        var result = calculator.Calculate([map]);
+
+        result.Should().Be(QueryApiMediaVersion.V1_2);
+    }
+
     private sealed class FakeCodec : IQueryApiTypeCodec
     {
         private readonly object? _writableValue;

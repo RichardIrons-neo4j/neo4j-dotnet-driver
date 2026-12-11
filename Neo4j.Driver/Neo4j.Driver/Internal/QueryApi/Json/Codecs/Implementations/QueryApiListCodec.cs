@@ -69,6 +69,7 @@ internal class QueryApiListCodec : IQueryApiContainerCodec
 
     public JsonNode? Write(object? value, IJsonValueEncoder recurse)
     {
+        ArgumentNullException.ThrowIfNull(value);
         if (!TryGetEnumerable(value, out var enumerable))
         {
             throw new ArgumentException("Value must be an enumerable.", nameof(value));
